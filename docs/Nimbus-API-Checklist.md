@@ -1,0 +1,47 @@
+# Nimbus — 15 Day Build Plan
+
+## Day 1–2: Auth System
+- [ ] User signup/login with JWT + httpOnly cookies
+- [ ] Password hashing, session handling, protected routes
+
+## Day 3–4: Workspaces & Team Invites
+- [ ] Create workspace, generate invite link
+- [ ] Join workspace, assign roles (owner/admin/member)
+- [ ] Role-based access checks on core routes
+
+## Day 5–6: Issues — Core CRUD
+- [ ] Create, edit, delete issues
+- [ ] Status, priority, assignee fields
+- [ ] Labels and label assignment
+
+## Day 7–8: Kanban Board UI
+- [ ] Board view grouped by status
+- [ ] Drag-and-drop between columns (dnd-kit)
+- [ ] Issue detail view/modal
+
+## Day 9–10: Realtime Sync
+- [ ] WebSocket server setup
+- [ ] Redis pub/sub for cross-instance broadcast
+- [ ] Live updates across connected clients
+
+## Day 11: Optimistic Updates
+- [ ] Instant UI updates on drag/edit
+- [ ] Rollback on failed request
+
+## Day 12: Search
+- [ ] Postgres full-text search on issue title/description
+- [ ] Search bar with debounced query
+
+## Day 13: Activity Log
+- [ ] Track status changes, reassignments, edits
+- [ ] Display activity feed per issue
+
+## Day 14: Polish
+- [ ] Empty states, loading states, error handling
+- [ ] Responsive layout pass
+- [ ] Basic accessibility check
+
+## Day 15: Deploy & Test
+- [ ] Deploy frontend (Vercel), backend (Railway), DB (Neon)
+- [ ] End-to-end smoke test of core flows
+- [ ] Final bug pass
