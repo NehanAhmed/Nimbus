@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, uniqueIndex, primaryKey, jsonb } from "drizzle-orm/pg-core";
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -11,6 +11,62 @@ export const usersTable = pgTable("users", {
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
+});
+
+
+export const workspaces = pgTable('workspaces', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+
+export const workspaceMembers = pgTable('workspace_members', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id').references(() => workspaces.id).notNull(),
+  userId: uuid('user_id').references(() => usersTable.id).notNull(),
+  role: text('role', { enum: ['owner', 'admin', 'member'] }).notNull().default('member'),
+  joinedAt: timestamp('joined_at').defaultNow().notNull(),
+}, (t) => ({
+  uniqueMember: uniqueIndex().on(t.workspaceId, t.userId),
+}));
+
+export const issues = pgTable('issues', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id').references(() => workspaces.id).notNull(),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: text('status', { enum: ['todo', 'in_progress', 'in_review', 'done'] }).notNull().default('todo'),
+  priority: text('priority', { enum: ['none', 'low', 'medium', 'high', 'urgent'] }).notNull().default('none'),
+  assigneeId: uuid('assignee_id').references(() => usersTable.id),
+  createdById: uuid('created_by_id').references(() => usersTable.id).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  searchVector: text('search_vector'), // tsvector, generated column via SQL migration
+});
+
+export const labels = pgTable('labels', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id').references(() => workspaces.id).notNull(),
+  name: text('name').notNull(),
+  color: text('color').notNull(),
+});
+
+export const issueLabels = pgTable('issue_labels', {
+  issueId: uuid('issue_id').references(() => issues.id).notNull(),
+  labelId: uuid('label_id').references(() => labels.id).notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.issueId, t.labelId] }),
+}));
+
+export const activityLog = pgTable('activity_log', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  issueId: uuid('issue_id').references(() => issues.id).notNull(),
+  userId: uuid('user_id').references(() => usersTable.id).notNull(),
+  action: text('action').notNull(), // e.g. "status_changed", "assigned"
+  meta: jsonb('meta'), // { from: 'todo', to: 'in_progress' }
+  createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
 export type InsertUser = typeof usersTable.$inferInsert;

@@ -46,3 +46,12 @@ export const generalLimiter = rateLimit({
   store: getStore(),
   message: { error: "Too many requests. Try again later." },
 });
+
+export const workspaceLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: getStore(),
+  message: { error: "Too many requests. Try again later." },
+});
