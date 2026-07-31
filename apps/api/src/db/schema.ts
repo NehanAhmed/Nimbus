@@ -32,6 +32,16 @@ export const workspaceMembers = pgTable('workspace_members', {
   uniqueMember: uniqueIndex().on(t.workspaceId, t.userId),
 }));
 
+export const workspaceInvites = pgTable('workspace_invites', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  workspaceId: uuid('workspace_id').references(() => workspaces.id).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdById: uuid('created_by_id').references(() => usersTable.id).notNull(),
+  role: text('role', { enum: ['admin', 'member'] }).notNull().default('member'),
+  expiresAt: timestamp('expires_at').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
 export const issues = pgTable('issues', {
   id: uuid('id').defaultRandom().primaryKey(),
   workspaceId: uuid('workspace_id').references(() => workspaces.id).notNull(),
