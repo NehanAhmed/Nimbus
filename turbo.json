@@ -5,10 +5,24 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "dist/**"]
+      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**", "dist/**"],
+      "env": [
+        "DATABASE_URL",
+        "NODE_ENV",
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "REDIS_URL"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": ["^lint"],
+      "env": [
+        "DATABASE_URL",
+        "NODE_ENV",
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "REDIS_URL"
+      ]
     },
     "check-types": {
       "dependsOn": ["^check-types"]
@@ -16,7 +30,13 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "env": ["PORT"]
+      "env": [
+        "PORT",
+        "DATABASE_URL",
+        "JWT_ACCESS_SECRET",
+        "JWT_REFRESH_SECRET",
+        "REDIS_URL"
+      ]
     }
   }
 }

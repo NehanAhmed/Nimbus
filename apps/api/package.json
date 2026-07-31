@@ -11,13 +11,27 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "express": "^5.2.1"
+    "@neondatabase/serverless": "^1.1.0",
+    "@nimbus/types": "*",
+    "bcrypt": "^5.1.1",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.4.2",
+    "drizzle-orm": "^1.0.0-rc.4",
+    "express": "^5.2.1",
+    "express-rate-limit": "^7.5.0",
+    "jsonwebtoken": "^9.0.2",
+    "rate-limit-redis": "^6.0.0",
+    "redis": "^4.7.0"
   },
   "devDependencies": {
     "@nimbus/eslint-config": "*",
     "@nimbus/typescript-config": "*",
+    "@types/bcrypt": "^5.0.2",
+    "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.3",
-    "@types/node": "^22.15.3",
+    "@types/jsonwebtoken": "^9.0.9",
+    "@types/node": "^26.1.2",
+    "drizzle-kit": "^1.0.0-rc.4",
     "eslint": "^9.39.1",
     "tsx": "^4.19.4",
     "typescript": "5.9.2"
