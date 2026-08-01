@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
+import type { WorkspaceRole } from "@nimbus/types/constants.js";
 import { eq } from "drizzle-orm";
 import {
   verifyAccessToken,
@@ -21,7 +22,7 @@ declare global {
       membership?: {
         id: string;
         workspaceId: string;
-        role: "owner" | "admin" | "member";
+        role: WorkspaceRole;
       };
     }
   }

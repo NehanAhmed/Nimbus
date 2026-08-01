@@ -1,10 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
+import type { WorkspaceRole } from "@nimbus/types/constants.js";
 import { sendError } from "../helpers/api.helper.js";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
+import { hasRole } from "../helpers/rbac.js";
 
-export const requireWorkspaceMember = (
-  roles?: readonly ("owner" | "admin" | "member")[],
-) => {
+export const requireWorkspaceRole = (minRole: WorkspaceRole) => {
   return async (
     req: Request,
     res: Response,
@@ -27,7 +27,7 @@ export const requireWorkspaceMember = (
       return;
     }
 
-    if (roles && !roles.includes(membership.role)) {
+    if (!hasRole(membership.role, minRole)) {
       sendError(res, "You do not have permission to perform this action", 403, {});
       return;
     }

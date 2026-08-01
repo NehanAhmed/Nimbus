@@ -13,3 +13,7 @@ export const joinWorkspaceSchema = z.object({
     inviteId: z.string().uuid("Invalid invite ID"),
     token: z.string().min(1, "Invite code is required"),
 });
+
+export const updateMemberRoleSchema = z.object({
+    role: z.enum(["admin", "member"]),
+});

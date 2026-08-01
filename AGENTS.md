@@ -42,6 +42,7 @@
 - **No transactions**: the neon-http driver has NO transaction support (`db.transaction` throws at runtime). Multi-write operations must be sequential awaits with manual compensation (see `createWorkspace` — deletes the workspace if the owner membership insert fails).
 - **Rate limiting**: `src/middleware/rate-limiter.ts` uses a Redis store only if `REDIS_URL` connects; otherwise it **silently falls back to in-memory** (limits reset on restart).
 - **Auth**: JWT access + rotating refresh tokens in httpOnly cookies; `src/middleware/auth.ts` silently refreshes expired access tokens. Route groups are `authLimiter`/`generalLimiter`/`workspaceLimiter` — apply per route group.
+- **RBAC**: role hierarchy `owner > admin > member` via `helpers/rbac.ts` (`hasRole`, `outranks`; weights in `ROLE_WEIGHTS`). All workspace routes use `requireWorkspaceRole(minRole)` middleware (`middleware/workspace.ts`) — pass the minimum role as a literal (`"member"`/`"admin"`/`"owner"`), never arrays. Roles are typed via `WorkspaceRole` from `@nimbus/types/constants.js`. Cross-role management (changing/removing another member) uses `outranks(actor, target)`.
 - DB tables already defined: users, workspaces, workspace_members, workspace_invites, issues, labels, issue_labels, activity_log. Note `issues.searchVector` is a tsvector column that needs a **manual SQL migration** (generated column), not drizzle-kit.
 
 ## Quirks & gotchas
