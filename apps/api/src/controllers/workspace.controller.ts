@@ -2,11 +2,12 @@ import { Request, Response } from 'express';
 import { db } from '../db/index.js';
 import { workspaceInvites, workspaceMembers, workspaces } from '../db/schema.js';
 import { generateWorkspaceInviteSchema, joinWorkspaceSchema, workspaceSchema } from '@nimbus/types/schemas/workspace.js';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { slugify } from '../utils/workspace.js';
 import { getWorkspaceMembership } from '../helpers/workspace.helper.js';
 import { sendError, sendSuccess } from '../helpers/api.helper.js';
 import bcrypt from 'bcrypt';
+import { BCRYPT_SALT_ROUNDS } from '@nimbus/types/constants.js';
 import crypto from 'node:crypto';
 export const listMyWorkspaces = async (req: Request, res: Response) => {
     const userId = req.user!.id;
@@ -48,6 +49,16 @@ export const createWorkspace = async (req:Request, res:Response) => {
 
     const slug = slugify(name);
 
+    const [existingSlug] = await db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(eq(workspaces.slug, slug));
+
+    if (existingSlug) {
+        sendError(res, "Workspace name already in use", 409, {});
+        return;
+    }
+
     const [workspace] = await db
         .insert(workspaces)
         .values({ name, slug })
@@ -87,7 +98,7 @@ export const updateWorkspaceName = async (req: Request, res: Response) => {
     const [existing] = await db
         .select({ id: workspaces.id })
         .from(workspaces)
-        .where(eq(workspaces.name, name));
+        .where(and(eq(workspaces.name, name), ne(workspaces.id, workspaceId)));
 
     if (existing) {
         sendError(res, "Workspace name already in use", 409, {});
@@ -96,10 +107,20 @@ export const updateWorkspaceName = async (req: Request, res: Response) => {
 
     const slug = slugify(name);
 
+    const [existingSlug] = await db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(and(eq(workspaces.slug, slug), ne(workspaces.id, workspaceId)));
+
+    if (existingSlug) {
+        sendError(res, "Workspace name already in use", 409, {});
+        return;
+    }
+
     const [updatedWorkspace] = await db
         .update(workspaces)
         .set({ name, slug })
-        .where(eq(workspaces.id, workspaceId as string))
+        .where(eq(workspaces.id, workspaceId))
         .returning();
 
     if (!updatedWorkspace) {
@@ -123,7 +144,7 @@ export const generateWorkspaceInvite = async (req: Request, res: Response) => {
     const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16)))
         .toString("base64url")
         .replace(/=+$/, "");
-    const tokenHash = await bcrypt.hash(token, 12);
+    const tokenHash = await bcrypt.hash(token, BCRYPT_SALT_ROUNDS);
 
     const [invite] = await db
         .insert(workspaceInvites)

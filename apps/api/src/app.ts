@@ -1,8 +1,15 @@
-import express, { type Express } from "express";
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type Response,
+} from "express";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.js";
 import { generalLimiter } from "./middleware/rate-limiter.js";
 import workspaceRoutes from "./routes/workspace.js";
+import { sendError } from "./helpers/api.helper.js";
+
 const app: Express = express();
 
 app.use(generalLimiter);
@@ -11,5 +18,16 @@ app.use(cookieParser());
 
 app.use("/auth", authRoutes);
 app.use("/workspace", workspaceRoutes);
+
+app.use((req: Request, res: Response) => {
+  sendError(res, "Route not found", 404, {});
+});
+
+/* eslint-disable @typescript-eslint/no-unused-vars */
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error("Unhandled error:", err);
+  sendError(res, "Internal server error", 500, {});
+});
+/* eslint-enable @typescript-eslint/no-unused-vars */
 
 export default app;
