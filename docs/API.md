@@ -1,0 +1,265 @@
+# Nimbus API Reference
+
+**Base URL:** `http://localhost:4000` (dev) · **Last verified against:** commit `1d74835`
+
+All routes live under `/auth` and `/workspace`. Every response follows the `ApiResponse` shape:
+
+```jsonc
+// Success
+{ "success": true, "message": "…", "data": { } }
+
+// Error
+{ "success": false, "message": "…", "error": "…", "details": { } }
+// `details` (e.g. Zod error format) is present only on validation failures.
+```
+
+Error codes used across endpoints: `400` invalid request/body, `401` unauthenticated/invalid session, `403` insufficient role, `404` not found, `409` conflict (duplicate name / already a member), `410` invite expired, `429` rate limited, `500` internal error.
+
+## Authentication & cookies
+
+- JWT access token (expiry `15m`) and refresh token (expiry `7d`) are set as **httpOnly cookies**: `accessToken`, `refreshToken`.
+- `authMiddleware` validates the access token; if it has expired but the refresh cookie is still valid, it **silently reissues the access token only** (no refresh rotation, to avoid write races on parallel requests).
+- Refresh-token rotation happens in the dedicated `POST /auth/refresh`.
+- `logout` clears both cookies.
+
+## Rate limits
+
+| Limiter | Limit | Routes |
+|---|---|---|
+| `authLimiter` | 5/min | `POST /auth/register`, `POST /auth/login` |
+| `generalLimiter` | 100/min | everything else under `/auth`, applied globally |
+| `workspaceReadLimiter` | 120/min | all `GET` workspace/issue/label routes |
+| `workspaceWriteLimiter` | 30/min | all `POST`/`PUT`/`PATCH`/`DELETE` workspace/issue/label routes |
+
+Uses a Redis store when `REDIS_URL` connects; otherwise silently falls back to in-memory (limits reset on restart).
+
+## Auth
+
+### POST /auth/register
+`authLimiter` · No auth required.
+
+```json
+{ "email": "alice@example.com", "password": "secret123", "name": "Alice" }
+```
+
+- `email`: valid email; `password`: 8–128 chars; `name`: 1–100 chars (trimmed, **unique**).
+- `201` — returns the user and sets both auth cookies. `409` if the email or name is taken.
+
+### POST /auth/login
+`authLimiter` · No auth required.
+
+```json
+{ "email": "alice@example.com", "password": "secret123" }
+```
+
+`200` — returns the user and sets both auth cookies. `401` on bad credentials.
+
+### POST /auth/refresh
+`generalLimiter` · Requires the `refreshToken` cookie.
+
+Rotates the refresh token (new refresh cookie + fresh access cookie, DB updated). `200` on success; `401` if the cookie is missing, invalid, or revoked (e.g. after logout).
+
+### POST /auth/logout
+`generalLimiter` · Authenticated (cookie-based).
+
+Revokes the refresh token in the DB if a valid one is present, then clears both auth cookies. Always `200` with `{ success: true }` — even if the token was already invalid.
+
+### GET /auth/profile
+`generalLimiter` · `authMiddleware`.
+
+`200` — current user: `{ id, email, name, createdAt, updatedAt }`.
+
+## Workspaces
+
+All workspace routes require `authMiddleware` and `requireWorkspaceRole(...)`.
+
+### GET /workspace
+`workspaceReadLimiter` · Authenticated.
+
+Lists the caller's workspace memberships: array of `{ id, name, slug, role, joinedAt }`.
+
+### POST /workspace
+`workspaceWriteLimiter` · Authenticated.
+
+```json
+{ "name": "Acme" }
+```
+
+`name`: 2–40 chars (trimmed). Creates the workspace with a unique slug (suffix `-<hex>` on collision) and makes the caller the **owner**. `201` on success; `409` if the name is already in use.
+
+### POST /workspace/join
+`workspaceWriteLimiter` · Authenticated.
+
+```json
+{ "inviteId": "uuid", "token": "invite-code" }
+```
+
+`201` — joins the workspace with the invite's role. Errors: `404` invite not found, `401` wrong invite code, `410` invite expired, `409` already a member.
+
+### GET /workspace/:workspaceId
+`workspaceReadLimiter` · `member`.
+
+`200` — `{ id, name, slug, createdAt, memberCount }`. `404` if not found (or you're not a member).
+
+### PUT /workspace/:workspaceId
+`workspaceWriteLimiter` · `admin` (owner or admin).
+
+```json
+{ "name": "Acme Inc." }
+```
+
+Renames the workspace (unique slug re-resolved). `200` on success; `409` if the name is already in use.
+
+### DELETE /workspace/:workspaceId
+`workspaceWriteLimiter` · `owner`.
+
+Cascades manually (no DB transactions): deletes issue labels, activity log, issues, labels, invites, and members before the workspace. `200` on success; `404` if not found.
+
+## Members
+
+### GET /workspace/:workspaceId/members
+`workspaceReadLimiter` · `member`.
+
+`200` — array of `{ id, name, email, role, joinedAt }`.
+
+### PATCH /workspace/:workspaceId/members/:userId/role
+`workspaceWriteLimiter` · `admin`.
+
+```json
+{ "role": "admin" }
+```
+
+`role`: `admin` | `member`. Guards: the owner's role can never be changed; the actor must `outranks` the target; **only the owner may grant (or revoke) the admin role**. `200` on success; `403`/`404` otherwise.
+
+### DELETE /workspace/:workspaceId/members/:userId
+`workspaceWriteLimiter` · `admin`.
+
+Removes a member. Guards: cannot remove yourself, cannot remove the owner, actor must `outranks` target. `200` on success.
+
+## Invites
+
+### POST /workspace/:workspaceId/invite
+`workspaceWriteLimiter` · `admin`.
+
+```json
+{ "role": "member", "expiresAt": "2026-08-15T00:00:00Z" }
+```
+
+`role`: `admin` | `member`; `expiresAt` must parse and be in the future. `201` — `{ inviteId, token }`. The token is returned once (only the hash is stored).
+
+### GET /workspace/:workspaceId/invites
+`workspaceReadLimiter` · `admin`.
+
+`200` — array of `{ id, role, expiresAt, createdAt, createdBy: { id, name, email } }` (no tokens).
+
+### DELETE /workspace/:workspaceId/invites/:inviteId
+`workspaceWriteLimiter` · `admin`.
+
+Revokes an invite. `200` on success; `404` if not found in this workspace.
+
+## Issues
+
+Mounted at `/workspace/:workspaceId/issues`. All routes require `authMiddleware` + `requireWorkspaceRole("member")`.
+
+Status: `todo` | `in_progress` | `in_review` | `done` · Priority: `none` | `low` | `medium` | `high` | `urgent`
+
+### POST /workspace/:workspaceId/issues
+`workspaceWriteLimiter` · `member`.
+
+```json
+{
+  "title": "Fix login race",
+  "description": "Optional description",
+  "status": "todo",
+  "priority": "high",
+  "assigneeId": "uuid-of-workspace-member",
+  "labelIds": ["uuid-of-workspace-label"]
+}
+```
+
+All fields except `title` are optional. The assignee must be a member of the workspace; every `labelIds` entry must be a label that belongs to the workspace. `201` — the created issue; also writes an `activity_log` entry (`action: "created"`).
+
+### GET /workspace/:workspaceId/issues
+`workspaceReadLimiter` · `member`.
+
+Query params (all optional):
+
+| Param | Type | Notes |
+|---|---|---|
+| `status` | enum | filter by status |
+| `priority` | enum | filter by priority |
+| `assigneeId` | uuid | filter by assignee |
+| `labelId` | uuid | filter by label (must belong to the workspace) |
+| `search` | string ≤ 200 | case-insensitive `ILIKE` on title/description (special chars escaped) |
+| `limit` | int 1–100 | default `50` |
+| `offset` | int ≥ 0 | default `0` |
+
+`200` — `{ items: Issue[], total, limit, offset }`, sorted newest first. Each item includes a `labels` array of `{ id, name, color }`.
+
+### GET /workspace/:workspaceId/issues/:issueId
+`workspaceReadLimiter` · `member`.
+
+`200` — the issue with `creator`, `assignee`, and `labels` (`{ id, name, color }[]`) resolved. `404` if not found in this workspace.
+
+### PATCH /workspace/:workspaceId/issues/:issueId
+`workspaceWriteLimiter` · `member`.
+
+Partial update — any of `title`, `description`, `status`, `priority`, `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries (`label_added` / `label_removed` with `{ labelId, labelName }` meta).
+
+### DELETE /workspace/:workspaceId/issues/:issueId
+`workspaceWriteLimiter` · `member`.
+
+`200` on success; `404` if not found.
+
+## Labels
+
+Mounted at `/workspace/:workspaceId/labels`. Reads require `member`, writes require `admin`. Label names are unique per workspace (case-insensitive check + DB unique index on `(workspace_id, name)`); `color` is a `#rrggbb` hex string.
+
+### POST /workspace/:workspaceId/labels
+`workspaceWriteLimiter` · `admin`.
+
+```json
+{ "name": "bug", "color": "#d73a4a" }
+```
+
+`name`: 1–50 chars (trimmed); `color`: hex like `#ff0000`. `201` — the created label; `409` if the name is already used in this workspace.
+
+### GET /workspace/:workspaceId/labels
+`workspaceReadLimiter` · `member`.
+
+`200` — array of `{ id, workspaceId, name, color }`, sorted by name.
+
+### GET /workspace/:workspaceId/labels/:labelId
+`workspaceReadLimiter` · `member`.
+
+`200` — the label. `404` if not found in this workspace.
+
+### PATCH /workspace/:workspaceId/labels/:labelId
+`workspaceWriteLimiter` · `admin`.
+
+```json
+{ "name": "bug-fix", "color": "#0e8a16" }
+```
+
+Partial update — `name` and/or `color`. `200` on success; `404` if not found; `409` if the new name collides.
+
+### DELETE /workspace/:workspaceId/labels/:labelId
+`workspaceWriteLimiter` · `admin`.
+
+Deletes the label and its `issue_labels` rows (manual cascade, no transactions). `200` on success; `404` if not found.
+
+## Environment variables
+
+Loaded from `apps/api/.env` then `apps/api/.env.local` (in that order); boot fails if a required variable is missing.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `DATABASE_URL` | yes | — | Neon Postgres connection |
+| `JWT_ACCESS_SECRET` | yes | — | signs access tokens (15m) |
+| `JWT_REFRESH_SECRET` | yes | — | signs refresh tokens (7d) |
+| `PORT` | no | `4000` | API port |
+| `NODE_ENV` | no | `development` | runtime environment |
+| `REDIS_URL` | no | — | rate-limit store (in-memory fallback) |
+| `WEB_APP_ORIGIN` | no | `http://localhost:3000` | comma-separated CORS allowlist |
+
+See [apps/api/.env.example](../apps/api/.env.example) for the template.

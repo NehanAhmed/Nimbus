@@ -28,20 +28,20 @@
 - **Turborepo monorepo** (turbo ^2.10.7) — two Next.js 16.2 apps, one Express app, four internal packages.
 - `apps/web` — main product app (Next.js 16, React 19, App Router, port 3000). Still create-turbo boilerplate.
 - `apps/docs` — secondary Next.js app (port 3001). Still create-turbo boilerplate.
-- `apps/api` — Express 5 + TypeScript, **ESM** (`"type": "module"`): all relative imports need the `.js` extension (`./routes/auth.js`). Dev = `tsx watch`, build = `tsc` → `dist/`. Real code exists: auth + workspace routes.
+- `apps/api` — Express 5 + TypeScript, **ESM** (`"type": "module"`): all relative imports need the `.js` extension (`./routes/auth.js`). Dev = `tsx watch`, build = `tsc` → `dist/`. Real code exists: auth + workspace (workspaces, members, invites) + issues routes.
 - `packages/types` (`@nimbus/types`) — shared Zod v3 schemas + TS types. Exports `./*.js` → `./src/*.ts`. **The API imports from this; update schemas here, not in the API.**
 - `packages/ui` (`@nimbus/ui`) — shared React components. Exports `./*` → `./src/*.tsx`
 - `packages/eslint-config` / `packages/typescript-config` — shared flat configs: `base`, `next-js`, `react-internal`; tsconfigs: `base`, `nextjs`, `react-library`
-- `docs/` — `Nimbus-PRD.md` (product plan: realtime kanban issue tracker) + `Nimbus-API-Checklist.md`
+- `docs/` — `Nimbus-PRD.md` (product plan: realtime kanban issue tracker) + `Nimbus-API-Checklist.md` + `API.md` (endpoint reference)
 - `specs/` — numbered agent task specs (e.g. `01-auth.md`). New feature work is handed off as specs files; follow their structure and patterns when adding features.
 
 ## API specifics (hard-earned)
 
-- **Split env loading**: `src/config.ts` reads `.env` (PORT, JWT secrets); `src/index.ts`, `src/db/index.ts`, and `drizzle.config.ts` read `.env.local` (DATABASE_URL). The API may need **both** files in `apps/api/`. Template: `apps/api/.env.example` — vars: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `REDIS_URL`, `PORT`, `NODE_ENV`. Never commit these (gitignored).
+- **Env loading**: `src/config.ts` loads **both** `.env` and `.env.local` (in that order) from `apps/api/` and throws at boot if `DATABASE_URL`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` are missing. `src/index.ts`, `src/db/index.ts`, and `drizzle.config.ts` additionally read `.env.local`. One file (`.env.local`) is enough if it has everything. Template: `apps/api/.env.example` — vars: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `REDIS_URL`, `PORT`, `NODE_ENV`, `WEB_APP_ORIGIN` (comma-separated CORS allowlist, default `http://localhost:3000`). Never commit these (gitignored).
 - **DB**: Drizzle via `drizzle-orm/neon-http` against Neon Postgres. Schema in `src/db/schema.ts`. Migrations live in `apps/api/migrations/` — generated with drizzle-kit (`bunx drizzle-kit generate` / `push` from `apps/api`); there is **no npm script** and no migrate-on-boot, so run migrations manually. `drizzle.config.ts` reads `.env.local`.
 - **No transactions**: the neon-http driver has NO transaction support (`db.transaction` throws at runtime). Multi-write operations must be sequential awaits with manual compensation (see `createWorkspace` — deletes the workspace if the owner membership insert fails).
-- **Rate limiting**: `src/middleware/rate-limiter.ts` uses a Redis store only if `REDIS_URL` connects; otherwise it **silently falls back to in-memory** (limits reset on restart).
-- **Auth**: JWT access + rotating refresh tokens in httpOnly cookies; `src/middleware/auth.ts` silently refreshes expired access tokens. Route groups are `authLimiter`/`generalLimiter`/`workspaceLimiter` — apply per route group.
+- **Rate limiting**: `src/middleware/rate-limiter.ts` uses a Redis store only if `REDIS_URL` connects; otherwise it **silently falls back to in-memory** (limits reset on restart). Limiters: `authLimiter` (5/min), `generalLimiter` (100/min), `workspaceReadLimiter` (120/min), `workspaceWriteLimiter` (30/min) — apply reads vs. writes separately.
+- **Auth**: JWT access + rotating refresh tokens in httpOnly cookies; `src/middleware/auth.ts` silently refreshes expired access tokens **without rotating** the refresh token (rotation lives in the dedicated `POST /auth/refresh` route to avoid write races on parallel requests). Route groups use `authLimiter`/`generalLimiter` — apply per route group.
 - **RBAC**: role hierarchy `owner > admin > member` via `helpers/rbac.ts` (`hasRole`, `outranks`; weights in `ROLE_WEIGHTS`). All workspace routes use `requireWorkspaceRole(minRole)` middleware (`middleware/workspace.ts`) — pass the minimum role as a literal (`"member"`/`"admin"`/`"owner"`), never arrays. Roles are typed via `WorkspaceRole` from `@nimbus/types/constants.js`. Cross-role management (changing/removing another member) uses `outranks(actor, target)`.
 - DB tables already defined: users, workspaces, workspace_members, workspace_invites, issues, labels, issue_labels, activity_log. Note `issues.searchVector` is a tsvector column that needs a **manual SQL migration** (generated column), not drizzle-kit.
 
@@ -49,7 +49,7 @@
 
 - **ESLint fails on warnings** — every `lint` script uses `--max-warnings 0`. Fix or suppress all warnings.
 - **check-types for Next.js apps** is `next typegen && tsc --noEmit`; the api and packages are plain `tsc --noEmit`.
-- **No `.env` files** committed. `turbo.json` lists `.env*` as build inputs — create `.env.local` in app directories (see split-loading note above).
+- **No `.env` files** committed. `turbo.json` lists `.env*` as build inputs — create `.env.local` in app directories (see env-loading note above).
 - **No Prettier config** — uses Prettier defaults.
 - **No CI/CD pipeline** configured yet.
 - **Build outputs** are `.next/` (cached by turbo, minus cache and dev dirs) and `dist/` for the api app.

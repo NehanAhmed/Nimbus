@@ -43,13 +43,13 @@ Be respectful, constructive, and professional in all interactions. Harassment, d
    bun install
    ```
 
-2. Create the API environment files. The API splits env loading: `src/config.ts` reads `.env` (PORT, JWT secrets), while `src/index.ts`, `src/db/index.ts`, and `drizzle.config.ts` read `.env.local` (DATABASE_URL). You may need both files in `apps/api/`:
+2. Create the API environment file. `src/config.ts` loads `.env` and `.env.local` from `apps/api/` (in that order) and throws at boot if `DATABASE_URL`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` are missing:
 
    ```sh
    cp apps/api/.env.example apps/api/.env.local
    ```
 
-   Required variables: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `REDIS_URL`, `PORT`, `NODE_ENV`. Never commit real secrets.
+   Required variables: `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`. Optional: `PORT`, `NODE_ENV`, `REDIS_URL`, `WEB_APP_ORIGIN` (comma-separated CORS allowlist). Never commit real secrets.
 
 3. Apply the database schema:
 
@@ -95,10 +95,10 @@ turbo build
 ## Architecture Overview
 
 - **Monorepo** — Turborepo with workspaces at `apps/*` and `packages/*`.
-- **`apps/api`** — Express 5 + TypeScript. Pure ESM (`"type": "module"`): all relative imports require the `.js` extension (e.g. `./routes/auth.js`).
+- **`apps/api`** — Express 5 + TypeScript. Pure ESM (`"type": "module"`): all relative imports require the `.js` extension (e.g. `./routes/auth.js`). Route groups: auth, workspace (workspaces + members + invites), and issues.
 - **`packages/types` (`@nimbus/types`)** — shared Zod schemas and TypeScript types. The API imports schemas from here; update schemas here, not in the API.
 - **Database** — Drizzle ORM against Neon Postgres (serverless HTTP driver). Schema lives in `apps/api/src/db/schema.ts`.
-- **Authentication** — JWT access + rotating refresh tokens in httpOnly cookies. `authMiddleware` silently refreshes expired access tokens.
+- **Authentication** — JWT access + rotating refresh tokens in httpOnly cookies. `authMiddleware` silently refreshes expired access tokens (without rotating the refresh token); rotation happens in the dedicated `POST /auth/refresh` route to avoid write races.
 - **RBAC** — role hierarchy `owner > admin > member` (`apps/api/src/helpers/rbac.ts`). All workspace routes are guarded by `requireWorkspaceRole(minRole)`.
 
 ## Coding Conventions
@@ -106,7 +106,7 @@ turbo build
 - **Zod schemas** belong in `@nimbus/types`, never in the API. Import via subpaths like `@nimbus/types/schemas/workspace.js`.
 - **No transactions.** The Neon HTTP driver does not support `db.transaction` (it throws at runtime). Multi-write operations must be sequential awaits with manual compensation — see `createWorkspace` for the reference pattern.
 - **RBAC first.** Every workspace route gets `requireWorkspaceRole("member" | "admin" | "owner")` with the minimum role as a literal. Never pass arrays of roles. Cross-role management uses `outranks(actor, target)`.
-- **Rate limiting.** Apply `authLimiter`, `generalLimiter`, or `workspaceLimiter` per route group. The Redis store is attached only if `REDIS_URL` connects; otherwise limits reset on restart.
+- **Rate limiting.** Apply `authLimiter`, `generalLimiter`, `workspaceReadLimiter`, or `workspaceWriteLimiter` per route group (reads vs. writes are limited separately). The Redis store is attached only if `REDIS_URL` connects; otherwise limits reset on restart.
 - **API responses.** Use `sendSuccess` / `sendError` from `helpers/api.helper.ts`; every response follows the `ApiResponse` shape (`success`, `message`, `data | error`).
 - **Error handling.** Uncaught errors are handled by the global error middleware in `src/app.ts`. Do not leak stack traces or internals to clients.
 - **Secrets.** Never log or commit JWT secrets, `DATABASE_URL`, or `.env*` files (they are gitignored).

@@ -1,18 +1,21 @@
 # Nimbus — 15 Day Build Plan
 
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment. Frontend, realtime, search, and deploy items remain open.
+
 ## Day 1–2: Auth System
-- [ ] User signup/login with JWT + httpOnly cookies
-- [ ] Password hashing, session handling, protected routes
+- [x] User signup/login with JWT + httpOnly cookies
+- [x] Password hashing, session handling, protected routes
+- [x] Dedicated `POST /auth/refresh` with rotating refresh tokens (see [API.md](API.md))
 
 ## Day 3–4: Workspaces & Team Invites
-- [ ] Create workspace, generate invite link
-- [ ] Join workspace, assign roles (owner/admin/member)
-- [ ] Role-based access checks on core routes
+- [x] Create workspace, generate invite link
+- [x] Join workspace, assign roles (owner/admin/member)
+- [x] Role-based access checks on core routes
 
 ## Day 5–6: Issues — Core CRUD
-- [ ] Create, edit, delete issues
-- [ ] Status, priority, assignee fields
-- [ ] Labels and label assignment
+- [x] Create, edit, delete issues
+- [x] Status, priority, assignee fields
+- [x] Labels and label assignment (label CRUD, `labelIds` on create/update, `labelId` filter, `labels` in responses)
 
 ## Day 7–8: Kanban Board UI
 - [ ] Board view grouped by status

@@ -7,8 +7,9 @@ Nimbus is a realtime kanban issue tracker for teams who would rather ship than c
 ## Features
 
 - **Workspaces** — multi-tenant workspaces with invite-link onboarding and owner/admin/member role hierarchy
-- **Authentication** — JWT access tokens with rotating refresh tokens in httpOnly cookies, silent refresh, and per-route rate limiting
+- **Authentication** — JWT access tokens with rotating refresh tokens in httpOnly cookies, a dedicated refresh endpoint, silent access-token refresh, and per-route rate limiting
 - **Membership** — invite, join, role assignment, and member management with strict RBAC
+- **Issues** — full CRUD with status/priority/assignee fields, filtering, pagination, and search
 - **Realtime kanban board** — in development
 
 ## Tech Stack
@@ -51,7 +52,7 @@ Configure the API environment (see `apps/api/.env.example`):
 cp apps/api/.env.example apps/api/.env.local
 ```
 
-The API reads JWT secrets from `.env` and the database URL from `.env.local` — see `apps/api/.env.example` for the full variable list.
+The API loads `.env` and `.env.local` (in that order) from `apps/api/` and fails fast if `DATABASE_URL`, `JWT_ACCESS_SECRET`, or `JWT_REFRESH_SECRET` are missing. See `apps/api/.env.example` for the full variable list — including `WEB_APP_ORIGIN`, which controls the allowed CORS origins.
 
 Apply database migrations:
 
@@ -80,6 +81,7 @@ There is no test framework; verification is lint, type-check, build, and manual 
 ## Documentation
 
 - [Product plan](docs/Nimbus-PRD.md)
+- [API reference](docs/API.md)
 - [API checklist](docs/Nimbus-API-Checklist.md)
 - [Contributing](CONTRIBUTING.md)
 
