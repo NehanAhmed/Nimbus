@@ -42,12 +42,12 @@ const baseOptions: CookieOptions = {
   path: "/",
 };
 
-export const accessCookieOptions: CookieOptions = {
+const accessCookieOptions: CookieOptions = {
   ...baseOptions,
   maxAge: parseExpiry(ACCESS_TOKEN_EXPIRY),
 };
 
-export const refreshCookieOptions: CookieOptions = {
+const refreshCookieOptions: CookieOptions = {
   ...baseOptions,
   maxAge: parseExpiry(REFRESH_TOKEN_EXPIRY),
   path: "/",

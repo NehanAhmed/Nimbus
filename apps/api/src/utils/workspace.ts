@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { db } from "../db/index.js";
 import { workspaces } from "../db/schema.js";
 
-export const slugify = (text: string) => {
+const slugify = (text: string) => {
   return text
     .toString()
     .toLowerCase()
