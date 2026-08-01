@@ -15,6 +15,7 @@ export const createIssueSchema = z.object({
   status: z.enum(ISSUE_STATUSES).default("todo"),
   priority: z.enum(ISSUE_PRIORITIES).default("none"),
   assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
+  labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
 });
 
 export const updateIssueSchema = z
@@ -33,6 +34,7 @@ export const updateIssueSchema = z
     status: z.enum(ISSUE_STATUSES).optional(),
     priority: z.enum(ISSUE_PRIORITIES).optional(),
     assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
+    labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: "At least one field must be provided",
@@ -42,6 +44,7 @@ export const issueQuerySchema = z.object({
   status: z.enum(ISSUE_STATUSES).optional(),
   priority: z.enum(ISSUE_PRIORITIES).optional(),
   assigneeId: z.string().uuid("Invalid assignee ID").optional(),
+  labelId: z.string().uuid("Invalid label ID").optional(),
   search: z
     .string()
     .trim()

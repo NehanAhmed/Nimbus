@@ -88,14 +88,20 @@ export const issues = pgTable("issues", {
   searchVector: text("search_vector"), // tsvector, generated column via SQL migration
 });
 
-export const labels = pgTable("labels", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  workspaceId: uuid("workspace_id")
-    .references(() => workspaces.id)
-    .notNull(),
-  name: text("name").notNull(),
-  color: text("color").notNull(),
-});
+export const labels = pgTable(
+  "labels",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id)
+      .notNull(),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+  },
+  (t) => ({
+    uniqueWorkspaceName: uniqueIndex().on(t.workspaceId, t.name),
+  }),
+);
 
 export const issueLabels = pgTable(
   "issue_labels",
