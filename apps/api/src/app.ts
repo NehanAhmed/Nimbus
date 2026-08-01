@@ -6,6 +6,7 @@ import express, {
 } from "express";
 import cookieParser from "cookie-parser";
 import authRoutes from "./routes/auth.js";
+import issueRoutes from "./routes/issue.js";
 import { generalLimiter } from "./middleware/rate-limiter.js";
 import workspaceRoutes from "./routes/workspace.js";
 import { sendError } from "./helpers/api.helper.js";
@@ -18,6 +19,7 @@ app.use(cookieParser());
 
 app.use("/auth", authRoutes);
 app.use("/workspace", workspaceRoutes);
+app.use("/workspace", issueRoutes);
 
 app.use((req: Request, res: Response) => {
   sendError(res, "Route not found", 404, {});
