@@ -1,6 +1,8 @@
 {
   "name": "nimbus",
   "devDependencies": {
+    "@opencode-ai/plugin": "^1.18.10",
+    "ecc-universal": "^2.1.0",
     "prettier": "^3.7.4",
     "turbo": "^2.10.7",
     "typescript": "5.9.2"
