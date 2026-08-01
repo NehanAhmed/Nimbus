@@ -5,8 +5,11 @@ export const workspaceSchema = z.object({
 });
 
 export const generateWorkspaceInviteSchema = z.object({
-    workspaceId: z.string().uuid("Invalid workspace ID"),
     role: z.enum(["admin", "member"]),
     expiresAt: z.string().refine((date) => !isNaN(Date.parse(date)), "Invalid date format"),
-    createdById: z.string().uuid("Invalid user ID"),
+});
+
+export const joinWorkspaceSchema = z.object({
+    inviteId: z.string().uuid("Invalid invite ID"),
+    token: z.string().min(1, "Invite code is required"),
 });

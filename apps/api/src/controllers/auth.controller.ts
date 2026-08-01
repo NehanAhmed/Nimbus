@@ -48,6 +48,15 @@ export async function register(
     return sendError(res, "Email already in use", 409);
   }
 
+  const [existingName] = await db
+    .select({ id: usersTable.id })
+    .from(usersTable)
+    .where(eq(usersTable.name, name));
+
+  if (existingName) {
+    return sendError(res, "Username already in use", 409);
+  }
+
   const passwordHash = await hashPassword(password);
 
   const [user] = await db

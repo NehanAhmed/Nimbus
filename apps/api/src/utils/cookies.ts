@@ -50,7 +50,7 @@ export const accessCookieOptions: CookieOptions = {
 export const refreshCookieOptions: CookieOptions = {
   ...baseOptions,
   maxAge: parseExpiry(REFRESH_TOKEN_EXPIRY),
-  path: "/auth",
+  path: "/",
 };
 
 function withCookies(res: Response): ResponseWithCookie {
@@ -68,5 +68,5 @@ export function setAuthCookies(
 
 export function clearAuthCookies(response: Response): void {
   withCookies(response).clearCookie("accessToken", { path: "/" });
-  withCookies(response).clearCookie("refreshToken", { path: "/auth" });
+  withCookies(response).clearCookie("refreshToken", { path: "/" });
 }

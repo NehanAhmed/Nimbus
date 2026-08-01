@@ -18,6 +18,11 @@ declare global {
         id: string;
         email: string;
       };
+      membership?: {
+        id: string;
+        workspaceId: string;
+        role: "owner" | "admin" | "member";
+      };
     }
   }
 }
