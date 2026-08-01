@@ -5,14 +5,23 @@ import express, {
   type Response,
 } from "express";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import cors from "cors";
 import authRoutes from "./routes/auth.js";
 import issueRoutes from "./routes/issue.js";
 import { generalLimiter } from "./middleware/rate-limiter.js";
 import workspaceRoutes from "./routes/workspace.js";
 import { sendError } from "./helpers/api.helper.js";
+import { env } from "./config.js";
 
 const app: Express = express();
 
+const allowedOrigins = env.WEB_APP_ORIGIN.split(",").map((origin) =>
+  origin.trim(),
+);
+
+app.use(helmet());
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(generalLimiter);
 app.use(express.json());
 app.use(cookieParser());

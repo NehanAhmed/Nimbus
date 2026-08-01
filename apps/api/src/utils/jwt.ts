@@ -1,6 +1,9 @@
 import jwt from "jsonwebtoken";
 import { env } from "../config.js";
-import { ACCESS_TOKEN_EXPIRY, REFRESH_TOKEN_EXPIRY } from "@nimbus/types/constants.js";
+import {
+  ACCESS_TOKEN_EXPIRY,
+  REFRESH_TOKEN_EXPIRY,
+} from "@nimbus/types/constants.js";
 
 interface AccessTokenPayload {
   userId: string;
@@ -9,7 +12,6 @@ interface AccessTokenPayload {
 
 interface RefreshTokenPayload {
   userId: string;
-  tokenVersion: number;
 }
 
 export function signAccessToken(payload: AccessTokenPayload): string {

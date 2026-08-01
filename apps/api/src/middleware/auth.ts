@@ -4,12 +4,12 @@ import { eq } from "drizzle-orm";
 import {
   verifyAccessToken,
   signAccessToken,
-  signRefreshToken,
   verifyRefreshToken,
 } from "../utils/jwt.js";
 import { db } from "../db/index.js";
 import { usersTable } from "../db/schema.js";
-import { setAuthCookies } from "../utils/cookies.js";
+import { setAccessCookie } from "../utils/cookies.js";
+import { sendError } from "../helpers/api.helper.js";
 
 /* eslint-disable @typescript-eslint/no-namespace */
 declare global {
@@ -49,7 +49,7 @@ export async function authMiddleware(
 
   const refreshToken = req.cookies?.refreshToken;
   if (!refreshToken) {
-    res.status(401).json({ error: "Authentication required" });
+    sendError(res, "Authentication required", 401, {});
     return;
   }
 
@@ -66,29 +66,23 @@ export async function authMiddleware(
       .where(eq(usersTable.id, payload.userId));
 
     if (!user || user.refreshToken !== refreshToken) {
-      res.status(401).json({ error: "Invalid session" });
+      sendError(res, "Invalid session", 401, {});
       return;
     }
 
+    // Issue a fresh access token only. The refresh token is NOT rotated here:
+    // parallel requests sharing one refresh cookie would race the DB write and
+    // fail with 401. Rotation happens in the dedicated POST /auth/refresh route.
     const newAccessToken = signAccessToken({
       userId: user.id,
       email: user.email,
     });
-    const newRefreshToken = signRefreshToken({
-      userId: user.id,
-      tokenVersion: 1,
-    });
 
-    await db
-      .update(usersTable)
-      .set({ refreshToken: newRefreshToken })
-      .where(eq(usersTable.id, user.id));
-
-    setAuthCookies(res, newAccessToken, newRefreshToken);
+    setAccessCookie(res, newAccessToken);
 
     req.user = { id: user.id, email: user.email };
     next();
   } catch {
-    res.status(401).json({ error: "Session expired" });
+    sendError(res, "Session expired", 401, {});
   }
 }

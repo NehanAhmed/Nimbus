@@ -4,6 +4,7 @@ import {
   login,
   logout,
   profile,
+  refresh,
 } from "../controllers/auth.controller.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { authLimiter, generalLimiter } from "../middleware/rate-limiter.js";
@@ -12,6 +13,7 @@ const router: ReturnType<typeof Router> = Router();
 
 router.post("/register", authLimiter, register);
 router.post("/login", authLimiter, login);
+router.post("/refresh", generalLimiter, refresh);
 router.post("/logout", generalLimiter, logout);
 router.get("/profile", generalLimiter, authMiddleware, profile);
 

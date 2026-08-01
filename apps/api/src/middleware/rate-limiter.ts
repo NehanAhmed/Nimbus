@@ -14,7 +14,11 @@ export const authLimiter = rateLimit({
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many attempts. Try again later." },
+  message: {
+    success: false,
+    message: "Too many attempts. Try again later.",
+    error: "Too many attempts. Try again later.",
+  },
 });
 
 export const generalLimiter = rateLimit({
@@ -22,15 +26,35 @@ export const generalLimiter = rateLimit({
   max: 100,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Try again later." },
+  message: {
+    success: false,
+    message: "Too many requests. Try again later.",
+    error: "Too many requests. Try again later.",
+  },
 });
 
-export const workspaceLimiter = rateLimit({
+export const workspaceReadLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 10,
+  max: 120,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many requests. Try again later." },
+  message: {
+    success: false,
+    message: "Too many requests. Try again later.",
+    error: "Too many requests. Try again later.",
+  },
+});
+
+export const workspaceWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Try again later.",
+    error: "Too many requests. Try again later.",
+  },
 });
 
 async function initRedis(): Promise<void> {
@@ -44,7 +68,8 @@ async function initRedis(): Promise<void> {
     });
     assignRedisStore(authLimiter, store);
     assignRedisStore(generalLimiter, store);
-    assignRedisStore(workspaceLimiter, store);
+    assignRedisStore(workspaceReadLimiter, store);
+    assignRedisStore(workspaceWriteLimiter, store);
   } catch {
     await redisClient?.disconnect();
     redisClient = null;

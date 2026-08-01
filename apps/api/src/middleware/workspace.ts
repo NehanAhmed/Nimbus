@@ -3,6 +3,7 @@ import type { WorkspaceRole } from "@nimbus/types/constants.js";
 import { sendError } from "../helpers/api.helper.js";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { hasRole } from "../helpers/rbac.js";
+import { isUuid } from "../helpers/params.js";
 
 export const requireWorkspaceRole = (minRole: WorkspaceRole) => {
   return async (
@@ -11,10 +12,9 @@ export const requireWorkspaceRole = (minRole: WorkspaceRole) => {
     next: NextFunction,
   ): Promise<void> => {
     const userId = req.user?.id;
-    const workspaceId =
-      typeof req.params.workspaceId === "string"
-        ? req.params.workspaceId
-        : undefined;
+    const workspaceId = isUuid(req.params.workspaceId)
+      ? req.params.workspaceId
+      : undefined;
 
     if (!userId || !workspaceId) {
       sendError(res, "Invalid request", 400, {});
@@ -28,7 +28,12 @@ export const requireWorkspaceRole = (minRole: WorkspaceRole) => {
     }
 
     if (!hasRole(membership.role, minRole)) {
-      sendError(res, "You do not have permission to perform this action", 403, {});
+      sendError(
+        res,
+        "You do not have permission to perform this action",
+        403,
+        {},
+      );
       return;
     }
 

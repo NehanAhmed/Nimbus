@@ -11,7 +11,8 @@
         "NODE_ENV",
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
-        "REDIS_URL"
+        "REDIS_URL",
+        "WEB_APP_ORIGIN"
       ]
     },
     "lint": {
@@ -21,7 +22,8 @@
         "NODE_ENV",
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
-        "REDIS_URL"
+        "REDIS_URL",
+        "WEB_APP_ORIGIN"
       ]
     },
     "check-types": {
@@ -35,7 +37,8 @@
         "DATABASE_URL",
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
-        "REDIS_URL"
+        "REDIS_URL",
+        "WEB_APP_ORIGIN"
       ]
     }
   }

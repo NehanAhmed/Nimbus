@@ -4,6 +4,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "../constants.js";
 export const createIssueSchema = z.object({
   title: z
     .string()
+    .trim()
     .min(2, "Title must be at least 2 characters")
     .max(200, "Title must be at most 200 characters"),
   description: z
@@ -20,6 +21,7 @@ export const updateIssueSchema = z
   .object({
     title: z
       .string()
+      .trim()
       .min(2, "Title must be at least 2 characters")
       .max(200, "Title must be at most 200 characters")
       .optional(),
@@ -40,7 +42,11 @@ export const issueQuerySchema = z.object({
   status: z.enum(ISSUE_STATUSES).optional(),
   priority: z.enum(ISSUE_PRIORITIES).optional(),
   assigneeId: z.string().uuid("Invalid assignee ID").optional(),
-  search: z.string().trim().max(200, "Search must be at most 200 characters").optional(),
+  search: z
+    .string()
+    .trim()
+    .max(200, "Search must be at most 200 characters")
+    .optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });

@@ -63,7 +63,15 @@ export function setAuthCookies(
   refreshToken: string,
 ): void {
   withCookies(response).cookie("accessToken", accessToken, accessCookieOptions);
-  withCookies(response).cookie("refreshToken", refreshToken, refreshCookieOptions);
+  withCookies(response).cookie(
+    "refreshToken",
+    refreshToken,
+    refreshCookieOptions,
+  );
+}
+
+export function setAccessCookie(response: Response, accessToken: string): void {
+  withCookies(response).cookie("accessToken", accessToken, accessCookieOptions);
 }
 
 export function clearAuthCookies(response: Response): void {
