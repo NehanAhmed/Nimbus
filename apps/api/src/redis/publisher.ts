@@ -1,12 +1,13 @@
 import { Redis } from "ioredis";
 import { env } from "../config.js";
+import type { WorkspaceEventType } from "@nimbus/types/constants.js";
 
 const redisUrl = env.REDIS_URL;
 
 export interface EventMessage {
   workspaceId: string;
   event: {
-    type: string;
+    type: WorkspaceEventType;
     data: Record<string, unknown>;
   };
 }

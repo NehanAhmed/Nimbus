@@ -10,5 +10,18 @@ export type IssueStatus = (typeof ISSUE_STATUSES)[number];
 export const ISSUE_PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 export type IssuePriority = (typeof ISSUE_PRIORITIES)[number];
 
+export const WORKSPACE_EVENTS = [
+  "issue.created",
+  "issue.updated",
+  "issue.deleted",
+  "label.created",
+  "label.updated",
+  "label.deleted",
+  "member.added",
+  "member.removed",
+  "member.roleChanged",
+] as const;
+export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
+
 export const LABEL_NAME_MAX_LENGTH = 50;
 export const LABEL_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
