@@ -85,7 +85,7 @@ export const issues = pgTable("issues", {
     .notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-  searchVector: text("search_vector"), // tsvector, generated column via SQL migration
+  searchVector: text("search_vector"), // tsvector generated column — see migrations/manual_search_vector.sql; drizzle-kit push would revert it to text, so never regenerate this column from this schema
 });
 
 export const labels = pgTable(

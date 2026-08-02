@@ -1,6 +1,6 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) is implemented. Frontend, client-side realtime consumption, search, and deploy items remain open.
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend, client-side realtime consumption, search UI, and deploy items remain open.
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
@@ -32,8 +32,8 @@
 - [ ] Rollback on failed request
 
 ## Day 12: Search
-- [ ] Postgres full-text search on issue title/description
-- [ ] Search bar with debounced query
+- [x] Postgres full-text search on issue title/description (`search_vector` generated column + GIN index; manual migration)
+- [ ] Search bar with debounced query (frontend)
 
 ## Day 13: Activity Log
 - [ ] Track status changes, reassignments, edits

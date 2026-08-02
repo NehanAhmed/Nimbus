@@ -155,7 +155,7 @@ export const listIssues = async (req: Request, res: Response) => {
   if (search) {
     const escaped = search.replace(/[\\%_]/g, (m) => `\\${m}`);
     filters.push(
-      sql`(${issues.title} ilike ${`%${escaped}%`} or ${issues.description} ilike ${`%${escaped}%`})`,
+      sql`(${issues.searchVector} @@ websearch_to_tsquery('english', ${search}) or (coalesce(${issues.title}, '') || ' ' || coalesce(${issues.description}, '')) ilike ${`%${escaped}%`})`,
     );
   }
 

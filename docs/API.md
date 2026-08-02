@@ -190,7 +190,7 @@ Query params (all optional):
 | `priority` | enum | filter by priority |
 | `assigneeId` | uuid | filter by assignee |
 | `labelId` | uuid | filter by label (must belong to the workspace) |
-| `search` | string ≤ 200 | case-insensitive `ILIKE` on title/description (special chars escaped) |
+| `search` | string ≤ 200 | Postgres full-text search on title/description (`websearch_to_tsquery`: `"quotes"`, `OR`, `-negation`) **or** substring match (`ILIKE`, via GIN trigram index) — see `apps/api/migrations/manual_search_vector.sql` |
 | `limit` | int 1–100 | default `50` |
 | `offset` | int ≥ 0 | default `0` |
 
