@@ -4,12 +4,24 @@ import { WebSocket, WebSocketServer } from "ws";
 import { db } from "../db/index.js";
 import { workspaceMembers } from "../db/schema.js";
 import { verifyAccessToken } from "../utils/jwt.js";
+import { env } from "../config.js";
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
+const MAX_CONNECTIONS_PER_USER = 5;
+const MAX_WORKSPACES_PER_MESSAGE = 50;
+const MAX_MESSAGES_PER_WINDOW = 60;
+const MESSAGE_WINDOW_MS = 60_000;
+const MAX_PAYLOAD_BYTES = 16 * 1024;
+
+const allowedOrigins = new Set(
+  env.WEB_APP_ORIGIN.split(",").map((origin) => origin.trim()),
+);
 
 interface AuthenticatedSocket extends WebSocket {
   userId: string;
   isAlive: boolean;
+  messageWindowStart: number;
+  messageCount: number;
 }
 
 interface SubscribeMessage {
@@ -35,7 +47,10 @@ async function subscribeToWorkspaces(
   socket: AuthenticatedSocket,
   workspaceIds: string[],
 ): Promise<void> {
-  const uniqueIds = [...new Set(workspaceIds)];
+  const uniqueIds = [...new Set(workspaceIds)].slice(
+    0,
+    MAX_WORKSPACES_PER_MESSAGE,
+  );
   if (uniqueIds.length === 0) return;
 
   try {
@@ -90,15 +105,33 @@ function authenticate(req: IncomingMessage): string | null {
 }
 
 export function initWebSocketServer(server: Server): WebSocketServer {
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_PAYLOAD_BYTES,
+  });
 
   server.on("upgrade", (req, socket, head) => {
+    const origin = req.headers.origin;
+    if (origin && !allowedOrigins.has(origin)) {
+      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     const userId = authenticate(req);
     if (!userId) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
       return;
     }
+
+    const userSockets = clients.get(userId);
+    if (userSockets && userSockets.size >= MAX_CONNECTIONS_PER_USER) {
+      socket.write("HTTP/1.1 429 Too Many Requests\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+
     wss.handleUpgrade(req, socket, head, (ws) => {
       (ws as AuthenticatedSocket).userId = userId;
       wss.emit("connection", ws, req);
@@ -108,6 +141,8 @@ export function initWebSocketServer(server: Server): WebSocketServer {
   wss.on("connection", (ws: WebSocket) => {
     const socket = ws as AuthenticatedSocket;
     socket.isAlive = true;
+    socket.messageWindowStart = Date.now();
+    socket.messageCount = 0;
 
     const userSockets = clients.get(socket.userId) ?? new Set<AuthenticatedSocket>();
     userSockets.add(socket);
@@ -117,7 +152,22 @@ export function initWebSocketServer(server: Server): WebSocketServer {
       socket.isAlive = true;
     });
 
+    socket.on("error", (error) => {
+      console.error("WebSocket error:", error);
+    });
+
     socket.on("message", (raw) => {
+      const now = Date.now();
+      if (now - socket.messageWindowStart >= MESSAGE_WINDOW_MS) {
+        socket.messageWindowStart = now;
+        socket.messageCount = 0;
+      }
+      socket.messageCount += 1;
+      if (socket.messageCount > MAX_MESSAGES_PER_WINDOW) {
+        socket.close(1008, "Rate limit exceeded");
+        return;
+      }
+
       try {
         const parsed = JSON.parse(raw.toString()) as unknown;
         if (isSubscribeMessage(parsed)) {
