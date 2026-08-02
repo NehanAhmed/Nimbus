@@ -4,19 +4,9 @@ import { env } from "./config.js";
 import { config } from "dotenv";
 import { initWebSocketServer, broadcastToWorkspace } from "./realtime/ws.js";
 import { closePublisher } from "./redis/publisher.js";
-import {
-  closeSubscriber,
-  subscribeToChannel,
-} from "./redis/subscriber.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "./redis/channels.js";
-
-interface WorkspaceEventMessage {
-  workspaceId: string;
-  event: {
-    type: string;
-    data: unknown;
-  };
-}
+import type { EventMessage } from "./redis/publisher.js";
+import { closeSubscriber, subscribeToChannel } from "./redis/subscriber.js";
 
 config({ path: ".env.local" });
 
@@ -26,7 +16,7 @@ initWebSocketServer(server);
 server.listen(env.PORT, () => {
   subscribeToChannel(WORKSPACE_EVENTS_CHANNEL, (message) => {
     try {
-      const parsed = JSON.parse(message) as WorkspaceEventMessage;
+      const parsed = JSON.parse(message) as EventMessage;
       broadcastToWorkspace(parsed.workspaceId, parsed.event);
     } catch (error) {
       console.error("Failed to parse workspace event:", error);

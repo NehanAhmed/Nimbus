@@ -3,6 +3,14 @@ import { env } from "../config.js";
 
 const redisUrl = env.REDIS_URL;
 
+export interface EventMessage {
+  workspaceId: string;
+  event: {
+    type: string;
+    data: Record<string, unknown>;
+  };
+}
+
 const redis = redisUrl
   ? new Redis(redisUrl, {
       // Fail fast instead of buffering events that would be delivered stale
@@ -34,11 +42,11 @@ if (redis) {
 
 export const publishMessage = async (
   channel: string,
-  message: string,
+  message: EventMessage
 ): Promise<void> => {
   if (!redis) return;
   try {
-    await redis.publish(channel, message);
+    await redis.publish(channel, JSON.stringify(message));
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`Failed to publish to ${channel}: ${detail}`);

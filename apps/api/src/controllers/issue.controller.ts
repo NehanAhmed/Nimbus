@@ -13,6 +13,8 @@ import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { hasRole } from "../helpers/rbac.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { uuidParam } from "../helpers/params.js";
+import { publishMessage } from "../redis/publisher.js";
+import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
 
 const validateWorkspaceLabels = async (
   workspaceId: string,
@@ -101,6 +103,14 @@ export const createIssue = async (req: Request, res: Response) => {
   } catch (error) {
     console.error("Failed to log issue creation:", error);
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "issue.created",
+      data: issue,
+    },
+  });
 
   sendSuccess(res, issue, "Issue created successfully", 201);
 };
@@ -426,6 +436,14 @@ export const updateIssue = async (req: Request, res: Response) => {
     console.error("Failed to log issue update:", error);
   }
 
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "issue.updated",
+      data: updated,
+    },
+  });
+
   sendSuccess(res, updated, "Issue updated successfully", 200);
 };
 
@@ -463,6 +481,14 @@ export const deleteIssue = async (req: Request, res: Response) => {
     sendError(res, "Issue not found", 404, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "issue.deleted",
+      data: deleted,
+    },
+  });
 
   sendSuccess(res, deleted, "Issue deleted successfully", 200);
 };
