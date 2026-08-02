@@ -19,6 +19,8 @@ import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { isUniqueViolation } from "../helpers/db.js";
 import bcrypt from "bcrypt";
+import { publishMessage } from "../redis/publisher.js";
+import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
 
 export const listMyWorkspaces = async (req: Request, res: Response) => {
   const userId = req.user!.id;
@@ -91,6 +93,15 @@ export const createWorkspace = async (req: Request, res: Response) => {
     return;
   }
 
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId: workspace.id,
+    targetUserId: userId,
+    event: {
+      type: "workspace.created",
+      data: workspace,
+    },
+  });
+
   sendSuccess(res, workspace, "Workspace created successfully", 201);
 };
 
@@ -136,6 +147,15 @@ export const updateWorkspaceName = async (req: Request, res: Response) => {
     sendError(res, "Failed to update workspace", 500, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "workspace.updated",
+      data: updatedWorkspace,
+    },
+  });
+
   sendSuccess(res, updatedWorkspace, "Workspace updated successfully", 200);
 };
 
@@ -193,6 +213,14 @@ export const joinWorkspace = async (req: Request, res: Response) => {
     sendError(res, "Failed to join workspace", 500, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId: invite.workspaceId,
+    event: {
+      type: "member.added",
+      data: member,
+    },
+  });
 
   sendSuccess(res, member, "Joined workspace successfully", 201);
 };
@@ -255,6 +283,14 @@ export const deleteWorkspace = async (req: Request, res: Response) => {
     sendError(res, "Workspace not found", 404, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "workspace.deleted",
+      data: deleted,
+    },
+  });
 
   sendSuccess(res, deleted, "Workspace deleted successfully", 200);
 };

@@ -248,6 +248,37 @@ Partial update — `name` and/or `color`. `200` on success; `404` if not found; 
 
 Deletes the label and its `issue_labels` rows (manual cascade, no transactions). `200` on success; `404` if not found.
 
+## Realtime events
+
+WebSocket endpoint: `ws://<api-host>/` (upgrade on the same HTTP server). The handshake authenticates via the `accessToken` httpOnly cookie and rejects requests whose `Origin` is not in `WEB_APP_ORIGIN` (CSWSH protection).
+
+Client → server messages are control-only. Subscribe to workspaces:
+
+```json
+{ "type": "subscribe", "workspaceIds": ["<uuid>", "..."] }
+```
+
+Only workspaces the caller is a member of are subscribed (verified against `workspace_members`). Up to 50 ids per message; oversized frames, message floods, and too many connections are rejected (16 KB `maxPayload`, 60 msg/min per socket, 5 connections per user).
+
+Server → client events arrive as `{ "type": "<event type>", "data": {...} }` — the `data` payload is the affected DB row (full row, no nested relations).
+
+| Event | Emitted when | Payload (`data`) | Delivery |
+|---|---|---|---|
+| `issue.created` | issue created | issue row | broadcast |
+| `issue.updated` | issue updated (incl. status/assignee/labels) | issue row | broadcast |
+| `issue.deleted` | issue deleted | deleted issue row | broadcast |
+| `label.created` | label created | label row | broadcast |
+| `label.updated` | label updated | label row | broadcast |
+| `label.deleted` | label deleted | deleted label row | broadcast |
+| `member.added` | user joined via invite | membership row | broadcast |
+| `member.roleChanged` | member role changed | membership row | broadcast |
+| `member.removed` | member removed | membership row | targeted to removed user, then broadcast to remaining members |
+| `workspace.created` | workspace created | workspace row | targeted to creator only |
+| `workspace.updated` | workspace renamed | workspace row | broadcast |
+| `workspace.deleted` | workspace deleted | deleted workspace row | broadcast, then all subscriptions for it are dropped |
+
+Server-side cleanup: removed members and deleted workspaces are unsubscribed automatically (`member.removed`, `workspace.deleted`), so clients never keep receiving events for resources they no longer have access to.
+
 ## Environment variables
 
 Loaded from `apps/api/.env` then `apps/api/.env.local` (in that order); boot fails if a required variable is missing.

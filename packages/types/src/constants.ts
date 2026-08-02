@@ -20,6 +20,9 @@ export const WORKSPACE_EVENTS = [
   "member.added",
   "member.removed",
   "member.roleChanged",
+  "workspace.created",
+  "workspace.updated",
+  "workspace.deleted",
 ] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
 

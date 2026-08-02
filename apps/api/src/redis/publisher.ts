@@ -10,6 +10,8 @@ export interface EventMessage {
     type: WorkspaceEventType;
     data: Record<string, unknown>;
   };
+  /** When set, deliver only to this user's sockets instead of broadcasting. */
+  targetUserId?: string;
 }
 
 const redis = redisUrl

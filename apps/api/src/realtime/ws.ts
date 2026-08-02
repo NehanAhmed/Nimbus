@@ -239,3 +239,34 @@ export function broadcastToWorkspace(workspaceId: string, payload: unknown): voi
     }
   }
 }
+
+export function removeUserWorkspaceSubscriptions(
+  userId: string,
+  workspaceId: string,
+): void {
+  const userSockets = clients.get(userId);
+  if (!userSockets) return;
+
+  for (const socket of userSockets) {
+    const subscribed = socketWorkspaces.get(socket);
+    if (!subscribed?.has(workspaceId)) continue;
+
+    subscribed.delete(workspaceId);
+    const sockets = workspaceSubscriptions.get(workspaceId);
+    if (!sockets) continue;
+    sockets.delete(socket);
+    if (sockets.size === 0) {
+      workspaceSubscriptions.delete(workspaceId);
+    }
+  }
+}
+
+export function clearWorkspaceSubscriptions(workspaceId: string): void {
+  const sockets = workspaceSubscriptions.get(workspaceId);
+  if (!sockets) return;
+
+  for (const socket of sockets) {
+    socketWorkspaces.get(socket)?.delete(workspaceId);
+  }
+  workspaceSubscriptions.delete(workspaceId);
+}

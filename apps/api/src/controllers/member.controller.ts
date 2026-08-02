@@ -7,6 +7,8 @@ import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { outranks } from "../helpers/rbac.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { uuidParam } from "../helpers/params.js";
+import { publishMessage } from "../redis/publisher.js";
+import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
 
 export const listWorkspaceMembers = async (req: Request, res: Response) => {
   const workspaceId = req.membership!.workspaceId;
@@ -87,6 +89,14 @@ export const updateMemberRole = async (req: Request, res: Response) => {
     return;
   }
 
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "member.roleChanged",
+      data: updated,
+    },
+  });
+
   sendSuccess(res, updated, "Member role updated successfully", 200);
 };
 
@@ -136,6 +146,14 @@ export const removeWorkspaceMember = async (req: Request, res: Response) => {
     sendError(res, "Member not found", 404, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "member.removed",
+      data: deleted,
+    },
+  });
 
   sendSuccess(res, deleted, "Member removed successfully", 200);
 };

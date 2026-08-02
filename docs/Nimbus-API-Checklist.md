@@ -1,6 +1,6 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment. Frontend, realtime, search, and deploy items remain open.
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) is implemented. Frontend, client-side realtime consumption, search, and deploy items remain open.
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
@@ -23,9 +23,9 @@
 - [ ] Issue detail view/modal
 
 ## Day 9–10: Realtime Sync
-- [ ] WebSocket server setup
-- [ ] Redis pub/sub for cross-instance broadcast
-- [ ] Live updates across connected clients
+- [x] WebSocket server setup (auth'd upgrade, heartbeat, subscription layer — see [API.md](API.md))
+- [x] Redis pub/sub for cross-instance broadcast (issue/label/member/workspace events)
+- [ ] Live updates across connected clients (needs the kanban board client)
 
 ## Day 11: Optimistic Updates
 - [ ] Instant UI updates on drag/edit

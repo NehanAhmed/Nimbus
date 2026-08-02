@@ -10,6 +10,8 @@ import { getWorkspaceLabel, labelNameExists } from "../helpers/label.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { uuidParam } from "../helpers/params.js";
 import { isUniqueViolation } from "../helpers/db.js";
+import { publishMessage } from "../redis/publisher.js";
+import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
 
 export const createLabel = async (req: Request, res: Response) => {
   const parsed = createLabelSchema.safeParse(req.body);
@@ -44,6 +46,14 @@ export const createLabel = async (req: Request, res: Response) => {
     sendError(res, "Failed to create label", 500, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "label.created",
+      data: label,
+    },
+  });
 
   sendSuccess(res, label, "Label created successfully", 201);
 };
@@ -131,6 +141,14 @@ export const updateLabel = async (req: Request, res: Response) => {
     return;
   }
 
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "label.updated",
+      data: updated,
+    },
+  });
+
   sendSuccess(res, updated, "Label updated successfully", 200);
 };
 
@@ -161,6 +179,14 @@ export const deleteLabel = async (req: Request, res: Response) => {
     sendError(res, "Label not found", 404, {});
     return;
   }
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "label.deleted",
+      data: deleted,
+    },
+  });
 
   sendSuccess(res, deleted, "Label deleted successfully", 200);
 };
