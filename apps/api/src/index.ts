@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import app from "./app.js";
 import { env } from "./config.js";
 import { config } from "dotenv";
-import { initWebSocketServer } from "./realtime/ws.js";
+import { initWebSocketServer, broadcastToWorkspace } from "./realtime/ws.js";
 import { closePublisher } from "./redis/publisher.js";
 import {
   closeSubscriber,
@@ -27,9 +27,7 @@ server.listen(env.PORT, () => {
   subscribeToChannel(WORKSPACE_EVENTS_CHANNEL, (message) => {
     try {
       const parsed = JSON.parse(message) as WorkspaceEventMessage;
-      console.log(
-        `Workspace event (${parsed.event.type}) for workspace ${parsed.workspaceId}`,
-      );
+      broadcastToWorkspace(parsed.workspaceId, parsed.event);
     } catch (error) {
       console.error("Failed to parse workspace event:", error);
     }

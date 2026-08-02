@@ -1,5 +1,8 @@
 import type { IncomingMessage, Server } from "node:http";
+import { and, eq, inArray } from "drizzle-orm";
 import { WebSocket, WebSocketServer } from "ws";
+import { db } from "../db/index.js";
+import { workspaceMembers } from "../db/schema.js";
 import { verifyAccessToken } from "../utils/jwt.js";
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -9,7 +12,61 @@ interface AuthenticatedSocket extends WebSocket {
   isAlive: boolean;
 }
 
+interface SubscribeMessage {
+  type: "subscribe";
+  workspaceIds: string[];
+}
+
 const clients = new Map<string, Set<AuthenticatedSocket>>();
+const workspaceSubscriptions = new Map<string, Set<AuthenticatedSocket>>();
+const socketWorkspaces = new WeakMap<AuthenticatedSocket, Set<string>>();
+
+function isSubscribeMessage(value: unknown): value is SubscribeMessage {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.type === "subscribe" &&
+    Array.isArray(candidate.workspaceIds) &&
+    candidate.workspaceIds.every((id) => typeof id === "string")
+  );
+}
+
+async function subscribeToWorkspaces(
+  socket: AuthenticatedSocket,
+  workspaceIds: string[],
+): Promise<void> {
+  const uniqueIds = [...new Set(workspaceIds)];
+  if (uniqueIds.length === 0) return;
+
+  try {
+    const rows = await db
+      .select({ workspaceId: workspaceMembers.workspaceId })
+      .from(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.userId, socket.userId),
+          inArray(workspaceMembers.workspaceId, uniqueIds),
+        ),
+      );
+    const memberWorkspaceIds = new Set(rows.map((row) => row.workspaceId));
+    const subscribed = socketWorkspaces.get(socket) ?? new Set<string>();
+
+    for (const workspaceId of uniqueIds) {
+      if (!memberWorkspaceIds.has(workspaceId)) continue;
+      if (subscribed.has(workspaceId)) continue;
+
+      subscribed.add(workspaceId);
+      const sockets =
+        workspaceSubscriptions.get(workspaceId) ?? new Set<AuthenticatedSocket>();
+      sockets.add(socket);
+      workspaceSubscriptions.set(workspaceId, sockets);
+    }
+
+    socketWorkspaces.set(socket, subscribed);
+  } catch (error) {
+    console.error("Failed to subscribe socket to workspaces:", error);
+  }
+}
 
 function parseCookies(header: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
@@ -60,7 +117,31 @@ export function initWebSocketServer(server: Server): WebSocketServer {
       socket.isAlive = true;
     });
 
+    socket.on("message", (raw) => {
+      try {
+        const parsed = JSON.parse(raw.toString()) as unknown;
+        if (isSubscribeMessage(parsed)) {
+          void subscribeToWorkspaces(socket, parsed.workspaceIds);
+        }
+      } catch {
+        // Ignore malformed messages
+      }
+    });
+
     socket.on("close", () => {
+      const subscribedWorkspaces = socketWorkspaces.get(socket);
+      if (subscribedWorkspaces) {
+        for (const workspaceId of subscribedWorkspaces) {
+          const sockets = workspaceSubscriptions.get(workspaceId);
+          if (!sockets) continue;
+          sockets.delete(socket);
+          if (sockets.size === 0) {
+            workspaceSubscriptions.delete(workspaceId);
+          }
+        }
+        socketWorkspaces.delete(socket);
+      }
+
       userSockets.delete(socket);
       if (userSockets.size === 0) {
         clients.delete(socket.userId);
@@ -92,6 +173,17 @@ export function sendToUser(userId: string, payload: unknown): void {
   const userSockets = clients.get(userId);
   if (!userSockets) return;
   for (const socket of userSockets) {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(message);
+    }
+  }
+}
+
+export function broadcastToWorkspace(workspaceId: string, payload: unknown): void {
+  const message = JSON.stringify(payload);
+  const sockets = workspaceSubscriptions.get(workspaceId);
+  if (!sockets) return;
+  for (const socket of sockets) {
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(message);
     }
