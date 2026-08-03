@@ -1,8 +1,7 @@
 export const ACCESS_TOKEN_EXPIRY = "15m" as const;
 export const REFRESH_TOKEN_EXPIRY = "7d" as const;
 export const BCRYPT_SALT_ROUNDS = 12;
-export const WORKSPACE_ROLES = ["owner", "admin", "member"] as const;
-export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
+export type WorkspaceRole = "owner" | "admin" | "member";
 
 export const ISSUE_STATUSES = ["todo", "in_progress", "in_review", "done"] as const;
 export type IssueStatus = (typeof ISSUE_STATUSES)[number];

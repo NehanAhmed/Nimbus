@@ -130,6 +130,3 @@ export const activityLog = pgTable("activity_log", {
   meta: jsonb("meta"), // { from: 'todo', to: 'in_progress' }
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
-
-export type InsertUser = typeof usersTable.$inferInsert;
-export type SelectUser = typeof usersTable.$inferSelect;

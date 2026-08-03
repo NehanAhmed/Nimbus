@@ -15,7 +15,6 @@
   "devDependencies": {
     "@nimbus/eslint-config": "*",
     "@nimbus/typescript-config": "*",
-    "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.15.3",
     "@types/react": "19.2.2",
     "eslint": "^9.39.1",
@@ -25,7 +24,6 @@
   "dependencies": {
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.28.0",
     "radix-ui": "^1.6.7",
     "react": "^19.2.0",
     "tailwind-merge": "^3.6.0",
