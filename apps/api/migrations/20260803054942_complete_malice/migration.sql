@@ -1,0 +1,1 @@
+ALTER TABLE "activity_log" ADD CONSTRAINT "activity_log_action_check" CHECK ("action" in ('created', 'updated', 'status_changed', 'assigned', 'unassigned', 'label_added', 'label_removed'));

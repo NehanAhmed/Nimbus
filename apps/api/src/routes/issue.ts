@@ -6,6 +6,7 @@ import {
   listIssues,
   updateIssue,
 } from "../controllers/issue.controller.js";
+import { listIssueActivity } from "../controllers/activity.controller.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { requireWorkspaceRole } from "../middleware/workspace.js";
 import {
@@ -28,6 +29,13 @@ router.get(
   authMiddleware,
   requireWorkspaceRole("member"),
   listIssues,
+);
+router.get(
+  "/:workspaceId/issues/:issueId/activity",
+  workspaceReadLimiter,
+  authMiddleware,
+  requireWorkspaceRole("member"),
+  listIssueActivity,
 );
 router.get(
   "/:workspaceId/issues/:issueId",

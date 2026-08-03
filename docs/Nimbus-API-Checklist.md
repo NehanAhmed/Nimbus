@@ -36,7 +36,7 @@
 - [ ] Search bar with debounced query (frontend)
 
 ## Day 13: Activity Log
-- [ ] Track status changes, reassignments, edits
+- [x] Track status changes, reassignments, edits (backend: `GET /workspace/:workspaceId/issues/:issueId/activity` + write-side logging for created/updated/status/assignee/labels)
 - [ ] Display activity feed per issue
 
 ## Day 14: Polish

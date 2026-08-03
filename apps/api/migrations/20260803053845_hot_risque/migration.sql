@@ -1,0 +1,1 @@
+CREATE INDEX "activity_issue_created_idx" ON "activity_log" ("issue_id","created_at");

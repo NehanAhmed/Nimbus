@@ -1,4 +1,4 @@
-import { config } from "@nimbus/eslint-config/react-internal";
+import { nextJsConfig } from "@nimbus/eslint-config/next-js";
 
-/** @type {import("eslint").Linter.Config} */
-export default config;
+/** @type {import("eslint").Linter.Config[]} */
+export default nextJsConfig;

@@ -177,7 +177,7 @@ Status: `todo` | `in_progress` | `in_review` | `done` · Priority: `none` | `low
 }
 ```
 
-All fields except `title` are optional. The assignee must be a member of the workspace; every `labelIds` entry must be a label that belongs to the workspace. `201` — the created issue; also writes an `activity_log` entry (`action: "created"`).
+All fields except `title` are optional. The assignee must be a member of the workspace; every `labelIds` entry must be a label that belongs to the workspace. `201` — the created issue; also writes `activity_log` entries: `created`, plus `label_added` per label and `assigned` (`{ from: null, to: assigneeId }`) if provided.
 
 ### GET /workspace/:workspaceId/issues
 `workspaceReadLimiter` · `member`.
@@ -201,10 +201,22 @@ Query params (all optional):
 
 `200` — the issue with `creator`, `assignee`, and `labels` (`{ id, name, color }[]`) resolved. `404` if not found in this workspace.
 
+### GET /workspace/:workspaceId/issues/:issueId/activity
+`workspaceReadLimiter` · `member`.
+
+Pagination query params:
+
+| Param | Type | Notes |
+|---|---|---|
+| `limit` | int 1–100 | default `50` |
+| `offset` | int ≥ 0 | default `0` |
+
+`200` — `{ items: ActivityEntry[], total, limit, offset }`, newest first (stable tiebreak on `id`). Each entry: `{ id, issueId, action, meta, createdAt, user: { id, name } }`. Actions: `created` · `updated` · `status_changed` · `assigned` (`{ from, to }`) · `unassigned` (`{ from, to: null }`) · `label_added` / `label_removed` (`{ labelId, labelName }`). `404` if the issue is not in this workspace.
+
 ### PATCH /workspace/:workspaceId/issues/:issueId
 `workspaceWriteLimiter` · `member`.
 
-Partial update — any of `title`, `description`, `status`, `priority`, `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries (`label_added` / `label_removed` with `{ labelId, labelName }` meta).
+Partial update — any of `title`, `description`, `status`, `priority`, `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries: `status_changed`, `assigned`, `unassigned` (when the assignee is removed), `updated`, and `label_added` / `label_removed` with `{ labelId, labelName }` meta.
 
 ### DELETE /workspace/:workspaceId/issues/:issueId
 `workspaceWriteLimiter` · `member`.

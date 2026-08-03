@@ -1,6 +1,12 @@
 import { Request, Response } from "express";
 import { db } from "../db/index.js";
-import { activityLog, issueLabels, issues, labels, usersTable } from "../db/schema.js";
+import {
+  activityLog,
+  issueLabels,
+  issues,
+  labels,
+  usersTable,
+} from "../db/schema.js";
 import {
   createIssueSchema,
   issueQuerySchema,
@@ -13,6 +19,7 @@ import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { hasRole } from "../helpers/rbac.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { uuidParam } from "../helpers/params.js";
+import { logActivities, logActivity } from "../helpers/activity.helper.js";
 import { publishMessage } from "../redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
 
@@ -57,8 +64,16 @@ export const createIssue = async (req: Request, res: Response) => {
   }
 
   const uniqueLabelIds = labelIds ? [...new Set(labelIds)] : [];
-  if (uniqueLabelIds.length > 0 && !(await validateWorkspaceLabels(workspaceId, uniqueLabelIds))) {
-    sendError(res, "One or more labels do not exist in this workspace", 400, {});
+  if (
+    uniqueLabelIds.length > 0 &&
+    !(await validateWorkspaceLabels(workspaceId, uniqueLabelIds))
+  ) {
+    sendError(
+      res,
+      "One or more labels do not exist in this workspace",
+      400,
+      {},
+    );
     return;
   }
 
@@ -81,8 +96,13 @@ export const createIssue = async (req: Request, res: Response) => {
   }
 
   try {
-    for (const labelId of uniqueLabelIds) {
-      await db.insert(issueLabels).values({ issueId: issue.id, labelId });
+    if (uniqueLabelIds.length > 0) {
+      await db.insert(issueLabels).values(
+        uniqueLabelIds.map((labelId) => ({
+          issueId: issue.id,
+          labelId,
+        })),
+      );
     }
   } catch (error) {
     console.error("Failed to assign labels to issue:", error);
@@ -93,15 +113,33 @@ export const createIssue = async (req: Request, res: Response) => {
     return;
   }
 
-  try {
-    await db.insert(activityLog).values({
-      issueId: issue.id,
-      userId: createdById,
-      action: "created",
-      meta: {},
+  await logActivity(issue.id, createdById, "created");
+
+  if (uniqueLabelIds.length > 0) {
+    const labelRows = await db
+      .select({ id: labels.id, name: labels.name })
+      .from(labels)
+      .where(inArray(labels.id, uniqueLabelIds));
+    const nameById = new Map(labelRows.map((label) => [label.id, label.name]));
+
+    await logActivities(
+      uniqueLabelIds.map((labelId) => ({
+        issueId: issue.id,
+        userId: createdById,
+        action: "label_added",
+        meta: {
+          labelId,
+          labelName: nameById.get(labelId) ?? null,
+        },
+      })),
+    );
+  }
+
+  if (assigneeId) {
+    await logActivity(issue.id, createdById, "assigned", {
+      from: null,
+      to: assigneeId,
     });
-  } catch (error) {
-    console.error("Failed to log issue creation:", error);
   }
 
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
@@ -173,7 +211,10 @@ export const listIssues = async (req: Request, res: Response) => {
       .where(and(...filters)),
   ]);
 
-  const labelsByIssue = new Map<string, { id: string; name: string; color: string }[]>();
+  const labelsByIssue = new Map<
+    string,
+    { id: string; name: string; color: string }[]
+  >();
   if (rows.length > 0) {
     const pageIds = rows.map((row) => row.id);
     const labelRows = await db
@@ -189,7 +230,10 @@ export const listIssues = async (req: Request, res: Response) => {
 
     for (const row of labelRows) {
       const current = labelsByIssue.get(row.issueId) ?? [];
-      labelsByIssue.set(row.issueId, [...current, { id: row.id, name: row.name, color: row.color }]);
+      labelsByIssue.set(row.issueId, [
+        ...current,
+        { id: row.id, name: row.name, color: row.color },
+      ]);
     }
   }
 
@@ -312,7 +356,12 @@ export const updateIssue = async (req: Request, res: Response) => {
     uniqueLabelIds.length > 0 &&
     !(await validateWorkspaceLabels(workspaceId, uniqueLabelIds))
   ) {
-    sendError(res, "One or more labels do not exist in this workspace", 400, {});
+    sendError(
+      res,
+      "One or more labels do not exist in this workspace",
+      400,
+      {},
+    );
     return;
   }
 
@@ -336,104 +385,104 @@ export const updateIssue = async (req: Request, res: Response) => {
     return;
   }
 
-  try {
-    if (status !== undefined && status !== existing.status) {
-      await db.insert(activityLog).values({
-        issueId,
-        userId,
-        action: "status_changed",
-        meta: { from: existing.status, to: status },
+  if (status !== undefined && status !== existing.status) {
+    await logActivity(issueId, userId, "status_changed", {
+      from: existing.status,
+      to: status,
+    });
+  }
+  if (assigneeId !== undefined && assigneeId !== existing.assigneeId) {
+    if (existing.assigneeId && assigneeId === null) {
+      await logActivity(issueId, userId, "unassigned", {
+        from: existing.assigneeId,
+        to: null,
+      });
+    } else {
+      await logActivity(issueId, userId, "assigned", {
+        from: existing.assigneeId,
+        to: assigneeId,
       });
     }
-    if (assigneeId !== undefined && assigneeId !== existing.assigneeId) {
-      await db.insert(activityLog).values({
-        issueId,
-        userId,
-        action: "assigned",
-        meta: { from: existing.assigneeId, to: assigneeId },
-      });
+  }
+  if (
+    (title !== undefined && title !== existing.title) ||
+    (description !== undefined && description !== existing.description) ||
+    (priority !== undefined && priority !== existing.priority)
+  ) {
+    await logActivity(issueId, userId, "updated", {
+      title:
+        title !== undefined ? { from: existing.title, to: title } : undefined,
+      description:
+        description !== undefined
+          ? { from: existing.description, to: description }
+          : undefined,
+      priority:
+        priority !== undefined
+          ? { from: existing.priority, to: priority }
+          : undefined,
+    });
+  }
+  if (labelIds !== undefined) {
+    const existingRows = await db
+      .select({ labelId: issueLabels.labelId })
+      .from(issueLabels)
+      .where(eq(issueLabels.issueId, issueId));
+
+    const existingIds = new Set(existingRows.map((row) => row.labelId));
+    const desiredIds = new Set(uniqueLabelIds);
+    const toRemove = existingRows
+      .filter((row) => !desiredIds.has(row.labelId))
+      .map((row) => row.labelId);
+    const toAdd = uniqueLabelIds.filter((id) => !existingIds.has(id));
+
+    if (toRemove.length > 0) {
+      await db
+        .delete(issueLabels)
+        .where(
+          and(
+            eq(issueLabels.issueId, issueId),
+            inArray(issueLabels.labelId, toRemove),
+          ),
+        );
     }
-    if (
-      (title !== undefined && title !== existing.title) ||
-      (description !== undefined && description !== existing.description) ||
-      (priority !== undefined && priority !== existing.priority)
-    ) {
-      await db.insert(activityLog).values({
-        issueId,
-        userId,
-        action: "updated",
-        meta: {
-          title:
-            title !== undefined
-              ? { from: existing.title, to: title }
-              : undefined,
-          description:
-            description !== undefined
-              ? { from: existing.description, to: description }
-              : undefined,
-          priority:
-            priority !== undefined
-              ? { from: existing.priority, to: priority }
-              : undefined,
-        },
-      });
+
+    if (toAdd.length > 0) {
+      await db
+        .insert(issueLabels)
+        .values(toAdd.map((labelId) => ({ issueId, labelId })));
     }
-    if (labelIds !== undefined) {
-      const existingRows = await db
-        .select({ labelId: issueLabels.labelId })
-        .from(issueLabels)
-        .where(eq(issueLabels.issueId, issueId));
 
-      const existingIds = new Set(existingRows.map((row) => row.labelId));
-      const desiredIds = new Set(uniqueLabelIds);
-      const toRemove = existingRows
-        .filter((row) => !desiredIds.has(row.labelId))
-        .map((row) => row.labelId);
-      const toAdd = uniqueLabelIds.filter((id) => !existingIds.has(id));
+    if (toAdd.length > 0 || toRemove.length > 0) {
+      const involvedIds = [...toAdd, ...toRemove];
+      const labelNames = await db
+        .select({ id: labels.id, name: labels.name })
+        .from(labels)
+        .where(inArray(labels.id, involvedIds));
+      const nameById = new Map(
+        labelNames.map((label) => [label.id, label.name]),
+      );
 
-      if (toRemove.length > 0) {
-        await db
-          .delete(issueLabels)
-          .where(
-            and(
-              eq(issueLabels.issueId, issueId),
-              inArray(issueLabels.labelId, toRemove),
-            ),
-          );
-      }
-
-      for (const labelId of toAdd) {
-        await db.insert(issueLabels).values({ issueId, labelId });
-      }
-
-      if (toAdd.length > 0 || toRemove.length > 0) {
-        const involvedIds = [...toAdd, ...toRemove];
-        const labelNames = await db
-          .select({ id: labels.id, name: labels.name })
-          .from(labels)
-          .where(inArray(labels.id, involvedIds));
-        const nameById = new Map(labelNames.map((label) => [label.id, label.name]));
-
-        for (const labelId of toAdd) {
-          await db.insert(activityLog).values({
-            issueId,
-            userId,
-            action: "label_added",
-            meta: { labelId, labelName: nameById.get(labelId) ?? null },
-          });
-        }
-        for (const labelId of toRemove) {
-          await db.insert(activityLog).values({
-            issueId,
-            userId,
-            action: "label_removed",
-            meta: { labelId, labelName: nameById.get(labelId) ?? null },
-          });
-        }
-      }
+      await logActivities([
+        ...toAdd.map((labelId) => ({
+          issueId,
+          userId,
+          action: "label_added" as const,
+          meta: {
+            labelId,
+            labelName: nameById.get(labelId) ?? null,
+          },
+        })),
+        ...toRemove.map((labelId) => ({
+          issueId,
+          userId,
+          action: "label_removed" as const,
+          meta: {
+            labelId,
+            labelName: nameById.get(labelId) ?? null,
+          },
+        })),
+      ]);
     }
-  } catch (error) {
-    console.error("Failed to log issue update:", error);
   }
 
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {

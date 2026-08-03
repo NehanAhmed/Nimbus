@@ -5,8 +5,11 @@ import {
   timestamp,
   uniqueIndex,
   primaryKey,
+  index,
+  check,
   jsonb,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -118,15 +121,28 @@ export const issueLabels = pgTable(
   }),
 );
 
-export const activityLog = pgTable("activity_log", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  issueId: uuid("issue_id")
-    .references(() => issues.id)
-    .notNull(),
-  userId: uuid("user_id")
-    .references(() => usersTable.id)
-    .notNull(),
-  action: text("action").notNull(), // e.g. "status_changed", "assigned"
-  meta: jsonb("meta"), // { from: 'todo', to: 'in_progress' }
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const activityLog = pgTable(
+  "activity_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    issueId: uuid("issue_id")
+      .references(() => issues.id)
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    action: text("action").notNull(), // e.g. "status_changed", "assigned"
+    meta: jsonb("meta"), // { from: 'todo', to: 'in_progress' }
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    issueCreatedIdx: index("activity_issue_created_idx").on(
+      t.issueId,
+      t.createdAt,
+    ),
+    actionCheck: check(
+      "activity_log_action_check",
+      sql`${t.action} in ('created', 'updated', 'status_changed', 'assigned', 'unassigned', 'label_added', 'label_removed')`,
+    ),
+  }),
+);
