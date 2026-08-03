@@ -1,25 +1,19 @@
 import type { Metadata } from "next";
-import { Arvo, DM_Serif_Display, Instrument_Sans } from "next/font/google";
+import { Arvo, Montserrat } from "next/font/google";
 import "./globals.css";
 
-const dmSerif = DM_Serif_Display({
-  weight: "400",
+const montserrat = Montserrat({
   subsets: ["latin"],
-  variable: "--font-dm-serif",
-  display: "swap",
-});
-
-const instrument = Instrument_Sans({
-  subsets: ["latin"],
-  variable: "--font-instrument",
+  variable: "--font-montserrat",
   display: "swap",
 });
 
 const arvo = Arvo({
   subsets: ["latin"],
   variable: "--font-arvo",
-  weight: '400'
-})
+  weight: ["400", "700"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Nimbus",
@@ -33,7 +27,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${dmSerif.variable} ${instrument.variable} ${arvo.variable}`}>
+      <body className={`${montserrat.variable} ${arvo.variable}`}>
         {children}
       </body>
     </html>

@@ -1,9 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: var(--font-dm-serif), Georgia, serif;
-  --font-sans: var(--font-instrument), system-ui, sans-serif;
-  --font-arvo: var(--font-arvo), Georgia, serif;
+  --font-serif: var(--font-montserrat), system-ui, sans-serif;
+  --font-sans: var(--font-arvo), Georgia, serif;
 
   --color-bg: #f7f7f2;
   --color-ink: #0e0f0c;
@@ -25,7 +24,7 @@ html {
 body {
   background-color: #f7f7f2;
   color: #0e0f0c;
-  font-family: var(--font-instrument), system-ui, sans-serif;
+  font-family: var(--font-arvo), Georgia, serif;
   font-size: 16px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;

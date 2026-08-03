@@ -144,8 +144,7 @@
   --color-accent-green: var(--accent-green);
   --color-accent-brown: var(--accent-brown);
   --font-sans:
-    "NotionInter", "Inter", -apple-system, system-ui, "Segoe UI", Helvetica,
-    Arial, sans-serif;
+    "Arvo", Georgia, "Times New Roman", serif;
   --shadow-soft:
     0 0.175px 1.041px rgba(0, 0, 0, 0.01), 0 0.8px 2.925px rgba(0, 0, 0, 0.02),
     0 2.025px 7.847px rgba(0, 0, 0, 0.027), 0 4px 18px rgba(0, 0, 0, 0.04);
