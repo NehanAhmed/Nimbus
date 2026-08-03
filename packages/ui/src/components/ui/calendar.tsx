@@ -74,7 +74,7 @@ function Calendar({
           defaultClassNames.dropdowns
         ),
         dropdown_root: cn(
-          "relative rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50",
+          "relative rounded-xs border border-input has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50 has-focus:shadow-soft",
           defaultClassNames.dropdown_root
         ),
         dropdown: cn(
@@ -132,7 +132,14 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        Root: ({ className, rootRef, ...props }) => {
+        Root: ({
+          className,
+          rootRef,
+          ...props
+        }: {
+          className?: string
+          rootRef?: React.Ref<HTMLDivElement>
+        } & React.ComponentProps<"div">) => {
           return (
             <div
               data-slot="calendar"
@@ -142,7 +149,14 @@ function Calendar({
             />
           )
         },
-        Chevron: ({ className, orientation, ...props }) => {
+        Chevron: ({
+          className,
+          orientation,
+          ...props
+        }: {
+          className?: string
+          orientation?: "left" | "right" | "up" | "down" | undefined
+        }) => {
           if (orientation === "left") {
             return (
               <ChevronLeftIcon className={cn("size-4", className)} {...props} />
