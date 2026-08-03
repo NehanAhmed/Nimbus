@@ -2,6 +2,59 @@
 
 ## [2026-08-03] Refactor Session — dead code & unused dependencies (repo-wide)
 
+Scope: `apps/web`, `apps/api`, `packages/types`, `packages/ui`, `apps/docs`.
+Tools used: knip (v6.31.0, temp install under Node 20 due to system Node 18 incompatibility),
+ts-prune, depcheck, manual grep verification, full lint/type-check/build pipeline.
+
+### Unused Dependencies Removed
+- `@hookform/resolvers@^5.7.1` (packages/ui) — flagged by knip AND depcheck; grep
+  confirmed zero imports in `packages/ui/src` and `packages/ui/app`. `form.tsx` uses
+  `react-hook-form` directly but no resolvers. Re-install when a consuming app wires
+  Zod validation into `@nimbus/ui` forms (it belongs in the app, not the package).
+- `zod@^4.4.3` (packages/ui) — flagged by knip AND depcheck; grep confirmed zero imports
+  in `packages/ui`. Same reasoning as above — validation schemas live in `@nimbus/types`,
+  not the ui package.
+
+### Dead Code Removed
+- `apps/docs/app/page.tsx` — removed broken `@nimbus/ui/button` import and `<Button
+  appName="docs">` usage. This was create-turbo boilerplate referencing an export path
+  that never resolved (`"./*"` maps to `src/*.tsx`; component lives at
+  `src/components/ui/button.tsx`) and used an `appName` prop that does not exist on the
+  real component. The line had never compiled — it was the root cause of the
+  pre-existing `docs#build` / `docs#check-types` failures. Removing it makes the entire
+  repo verification pipeline green (lint 5/5, check-types 5/5, build 4/4).
+
+### Impact
+- Files deleted: 0
+- Dependencies removed: 2
+- Lines of code removed: ~10 (6 deps lines + 4 boilerplate lines)
+- Pipeline status: `turbo lint`, `turbo check-types`, `turbo build` — ALL GREEN
+  (first time since the docs export-path breakage was introduced)
+
+### Remaining (manual review needed)
+- `apps/web/components/landing/*` (15 files) — still unreferenced; landing2 redesign
+  (only `navbar.tsx` exists) is in progress. Keep as reference until redesign lands.
+- `apps/api/scripts/apply-sql.ts` — knip flags as unused; it is the manual SQL migration
+  runner for the AGENTS.md workflow (`manual_search_vector.sql` exists in migrations/).
+  Operational script, run manually — not dead code.
+- Root devDependencies `@opencode-ai/plugin`, `ecc-universal` — knip flags; consumed by
+  `.opencode/` tooling (`opencode.json` plugin path, `.opencode/package.json`). Keep.
+- `packages/typescript-config/nextjs.json` — knip "unresolved import: next" is the TS
+  language-service plugin reference, not a module import. False positive. Keep.
+- `@nimbus/ui@*` in `apps/docs` — knip now flags it because the only import was removed;
+  kept because docs is the ui package's showcase app and will import components again.
+- `packages/ui` `./styles.css` export — never imported; part of shadcn design-system
+  public surface. Keep.
+
+### Verification
+- `turbo lint` — 5/5 passed
+- `turbo check-types` — 5/5 passed (docs fixed; was failing pre-session)
+- `turbo build` — 4/4 passed (docs fixed; was failing pre-session)
+- `bun install` — lockfile clean, no dangling references
+- knip re-run — no new findings; remaining items are documented keeps (above)
+
+## [2026-08-03] Refactor Session — dead code & unused dependencies (repo-wide)
+
 Scope: `apps/web`, `apps/api`, `packages/types`, `packages/ui`.
 Tools used: knip (with temporary workspace config), ts-prune, manual grep verification,
 empirical build test for CSS-dependent packages.
