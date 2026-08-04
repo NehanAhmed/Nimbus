@@ -8,12 +8,19 @@ export const workspaceSchema = z.object({
     .max(40, "Name must be at most 40 characters"),
 });
 
+// Cap invite lifetime at 30 days so a leaked token cannot stay valid forever.
+const MAX_INVITE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+
 export const generateWorkspaceInviteSchema = z.object({
   role: z.enum(["admin", "member"]),
   expiresAt: z.string().refine((date) => {
     const parsed = Date.parse(date);
-    return !isNaN(parsed) && parsed > Date.now();
-  }, "Expiry date must be in the future"),
+    return (
+      !isNaN(parsed) &&
+      parsed > Date.now() &&
+      parsed <= Date.now() + MAX_INVITE_LIFETIME_MS
+    );
+  }, "Expiry date must be in the future and within 30 days"),
 });
 
 export const joinWorkspaceSchema = z.object({

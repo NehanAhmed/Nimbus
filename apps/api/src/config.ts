@@ -17,6 +17,36 @@ if (missing.length > 0) {
   );
 }
 
+if (process.env.NODE_ENV === "production") {
+  // Fail fast on configurations that silently weaken security in production:
+  // a default CORS origin, an undecided proxy setup, or no shared rate-limit
+  // store.
+  const productionMissing: string[] = [];
+  if (process.env.WEB_APP_ORIGIN === undefined) {
+    productionMissing.push("WEB_APP_ORIGIN");
+  }
+  if (process.env.TRUST_PROXY === undefined) {
+    productionMissing.push("TRUST_PROXY (set \"true\" only if a proxy overwrites X-Forwarded-For)");
+  }
+  if (!process.env.REDIS_URL) {
+    productionMissing.push("REDIS_URL");
+  }
+  if (productionMissing.length > 0) {
+    throw new Error(
+      `Production configuration incomplete: ${productionMissing.join(", ")}.`,
+    );
+  }
+
+  if (
+    (process.env.JWT_ACCESS_SECRET?.length ?? 0) < 32 ||
+    (process.env.JWT_REFRESH_SECRET?.length ?? 0) < 32
+  ) {
+    throw new Error(
+      "JWT secrets must be at least 32 characters long in production.",
+    );
+  }
+}
+
 export const env = {
   PORT: Number(process.env.PORT ?? 4000),
   NODE_ENV: process.env.NODE_ENV ?? "development",
@@ -25,4 +55,5 @@ export const env = {
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET ?? "",
   REDIS_URL: process.env.REDIS_URL ?? "",
   WEB_APP_ORIGIN: process.env.WEB_APP_ORIGIN ?? "http://localhost:3000",
+  TRUST_PROXY: process.env.TRUST_PROXY === "true",
 } as const;

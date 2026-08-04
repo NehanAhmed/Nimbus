@@ -16,9 +16,11 @@ import { isUniqueViolation } from "../helpers/db.js";
 import { hashRefreshToken } from "../utils/jwt.js";
 
 // Compare against this placeholder hash when the email does not exist so the
-// response time does not reveal whether an account is registered.
+// response time does not reveal whether an account is registered. Must use
+// the same cost (BCRYPT_SALT_ROUNDS = 12) as real hashes, otherwise the two
+// paths are still distinguishable by timing.
 const DUMMY_PASSWORD_HASH =
-  "$2b$10$9ZaYnlg4r0iNq4I9ry1t4OZ8VihBX8QghQjsqiTiqzdWw8qt21ChO";
+  "$2b$12$7FDPJwQ2VqblOdaA5lyzkeUc88t/hyVQtIhv.AOelwDKuLgmxT3Oe";
 
 function toResponse(user: typeof usersTable.$inferSelect): UserResponse {
   return {
@@ -48,17 +50,15 @@ export async function register(req: Request, res: Response): Promise<Response> {
     .from(usersTable)
     .where(eq(usersTable.email, email));
 
-  if (existing) {
-    return sendError(res, "Email already in use", 409);
-  }
-
   const [existingName] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
     .where(eq(usersTable.name, name));
 
-  if (existingName) {
-    return sendError(res, "Username already in use", 409);
+  // Deliberately ambiguous so the endpoint does not reveal which identities
+  // are already taken.
+  if (existing || existingName) {
+    return sendError(res, "Email or username already in use", 409);
   }
 
   const passwordHash = await hashPassword(password);
@@ -71,15 +71,7 @@ export async function register(req: Request, res: Response): Promise<Response> {
       .returning();
   } catch (error) {
     if (isUniqueViolation(error)) {
-      const [byEmail] = await db
-        .select({ id: usersTable.id })
-        .from(usersTable)
-        .where(eq(usersTable.email, email));
-      return sendError(
-        res,
-        byEmail ? "Email already in use" : "Username already in use",
-        409,
-      );
+      return sendError(res, "Email or username already in use", 409);
     }
     throw error;
   }
@@ -171,7 +163,16 @@ export async function refresh(req: Request, res: Response): Promise<Response> {
       .from(usersTable)
       .where(eq(usersTable.id, payload.userId));
 
+    // Mismatch means the presented token was already rotated (reuse) or
+    // tampered with — revoke the session so the stale token cannot be
+    // replayed against the dedicated refresh route either.
     if (!user || user.refreshTokenHash !== hashRefreshToken(refreshToken)) {
+      if (user) {
+        await db
+          .update(usersTable)
+          .set({ refreshTokenHash: null })
+          .where(eq(usersTable.id, user.id));
+      }
       return sendError(res, "Invalid session", 401);
     }
 

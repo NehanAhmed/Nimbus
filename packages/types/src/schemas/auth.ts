@@ -1,11 +1,29 @@
 import { z } from "zod";
 
+// bcrypt only uses the first 72 bytes of a password; anything beyond is
+// silently ignored, so cap at the bcrypt limit to avoid a false sense of
+// security.
+const MAX_PASSWORD_BYTES = 72;
+
+const utf8ByteLength = (value: string): number =>
+  new TextEncoder().encode(value).length;
+
+export const passwordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+  .refine(
+    (value) => utf8ByteLength(value) <= MAX_PASSWORD_BYTES,
+    "Password must be at most 72 bytes",
+  );
+
+export const emailSchema = z
+  .string()
+  .email("Invalid email address")
+  .transform((value) => value.toLowerCase());
+
 export const registerSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(128, "Password must be at most 128 characters"),
+  email: emailSchema,
+  password: passwordSchema,
   name: z
     .string()
     .trim()
@@ -14,8 +32,14 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(1, "Password is required"),
+  email: emailSchema,
+  password: z
+    .string()
+    .min(1, "Password is required")
+    .refine(
+      (value) => utf8ByteLength(value) <= MAX_PASSWORD_BYTES,
+      "Password must be at most 72 bytes",
+    ),
 });
 
 export const userResponseSchema = z.object({

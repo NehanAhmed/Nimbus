@@ -40,6 +40,7 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
   return jwt.verify(token, env.JWT_ACCESS_SECRET, {
     issuer: TOKEN_ISSUER,
     audience: TOKEN_AUDIENCE,
+    algorithms: ["HS256"],
   }) as AccessTokenPayload;
 }
 
@@ -47,6 +48,7 @@ export function verifyRefreshToken(token: string): RefreshTokenPayload {
   return jwt.verify(token, env.JWT_REFRESH_SECRET, {
     issuer: TOKEN_ISSUER,
     audience: TOKEN_AUDIENCE,
+    algorithms: ["HS256"],
   }) as RefreshTokenPayload;
 }
 

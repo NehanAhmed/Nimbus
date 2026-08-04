@@ -296,13 +296,16 @@ Server-side cleanup: removed members and deleted workspaces are unsubscribed aut
 Loaded from `apps/api/.env` then `apps/api/.env.local` (in that order); boot fails if a required variable is missing.
 
 | Variable | Required | Default | Purpose |
-|---|---|---|---|
+|---|---|---|---|---|
 | `DATABASE_URL` | yes | — | Neon Postgres connection |
-| `JWT_ACCESS_SECRET` | yes | — | signs access tokens (15m) |
-| `JWT_REFRESH_SECRET` | yes | — | signs refresh tokens (7d) |
+| `JWT_ACCESS_SECRET` | yes | — | signs access tokens (15m); ≥32 chars required in production |
+| `JWT_REFRESH_SECRET` | yes | — | signs refresh tokens (7d); ≥32 chars required in production |
 | `PORT` | no | `4000` | API port |
 | `NODE_ENV` | no | `development` | runtime environment |
-| `REDIS_URL` | no | — | rate-limit store (in-memory fallback) |
-| `WEB_APP_ORIGIN` | no | `http://localhost:3000` | comma-separated CORS allowlist |
+| `REDIS_URL` | no | — | rate-limit store (in-memory fallback in dev; **required** in production) |
+| `WEB_APP_ORIGIN` | no | `http://localhost:3000` | comma-separated CORS allowlist; must be set explicitly in production |
+| `TRUST_PROXY` | no | `false` | set `"true"` only behind a proxy that overwrites `X-Forwarded-For`; must be set explicitly in production |
+
+In production the API fails fast at boot unless `WEB_APP_ORIGIN`, `TRUST_PROXY`, and `REDIS_URL` are set and both JWT secrets are ≥32 characters.
 
 See [apps/api/.env.example](../apps/api/.env.example) for the template.

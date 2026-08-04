@@ -17,9 +17,10 @@ import { env } from "./config.js";
 
 const app: Express = express();
 
-// Trust the single hop in front of the API (reverse proxy / load balancer) so
-// rate limiting sees the real client IP instead of the proxy's.
-app.set("trust proxy", 1);
+// Trust the reverse proxy hop only when explicitly enabled, so rate limiting
+// sees the real client IP. Never enable unless the proxy overwrites
+// X-Forwarded-For — otherwise clients can spoof it and bypass the limiters.
+app.set("trust proxy", env.TRUST_PROXY);
 
 const allowedOrigins = env.WEB_APP_ORIGIN.split(",").map((origin) =>
   origin.trim(),
@@ -48,6 +49,15 @@ app.use((req: Request, res: Response) => {
 
 /* eslint-disable @typescript-eslint/no-unused-vars */
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  // Malformed JSON bodies are a client error, not a server error.
+  if (
+    err instanceof SyntaxError &&
+    "status" in err &&
+    (err as { status?: number }).status === 400
+  ) {
+    sendError(res, "Invalid JSON payload", 400, {});
+    return;
+  }
   console.error("Unhandled error:", err);
   sendError(res, "Internal server error", 500, {});
 });

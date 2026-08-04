@@ -58,7 +58,17 @@ export const workspaceWriteLimiter = rateLimit({
 });
 
 async function initRedis(): Promise<void> {
-  if (!env.REDIS_URL) return;
+  if (!env.REDIS_URL) {
+    // In-memory stores reset on restart and split per instance. That is only
+    // acceptable in development — refuse to boot in production without a
+    // shared store.
+    if (env.NODE_ENV === "production") {
+      throw new Error(
+        "REDIS_URL is required in production: rate limits must use a shared store.",
+      );
+    }
+    return;
+  }
   try {
     redisClient = createClient({ url: env.REDIS_URL });
     await redisClient.connect();
@@ -70,7 +80,11 @@ async function initRedis(): Promise<void> {
     assignRedisStore(generalLimiter, store);
     assignRedisStore(workspaceReadLimiter, store);
     assignRedisStore(workspaceWriteLimiter, store);
-  } catch {
+  } catch (error) {
+    if (env.NODE_ENV === "production") {
+      throw error;
+    }
+    console.error("Redis unavailable, falling back to in-memory rate limiting");
     await redisClient?.disconnect();
     redisClient = null;
   }

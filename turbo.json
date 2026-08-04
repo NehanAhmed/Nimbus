@@ -12,7 +12,8 @@
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
         "REDIS_URL",
-        "WEB_APP_ORIGIN"
+        "WEB_APP_ORIGIN",
+        "TRUST_PROXY"
       ]
     },
     "lint": {
@@ -23,7 +24,8 @@
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
         "REDIS_URL",
-        "WEB_APP_ORIGIN"
+        "WEB_APP_ORIGIN",
+        "TRUST_PROXY"
       ]
     },
     "check-types": {
@@ -38,7 +40,8 @@
         "JWT_ACCESS_SECRET",
         "JWT_REFRESH_SECRET",
         "REDIS_URL",
-        "WEB_APP_ORIGIN"
+        "WEB_APP_ORIGIN",
+        "TRUST_PROXY"
       ]
     }
   }
