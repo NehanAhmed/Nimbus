@@ -59,4 +59,5 @@
 - Alway read the 'DESIGN.md' file for the UI and theme instructions. Follow it properly.
 - Use Shadcn/UI or any other Components from @packages/ui. Do not apply any costum styling to the shadcn components. e.g: 'rounded-* h-* w-* p-*' or any costum styling that alters the design of the shadcn components because the components follow the global.css which is directly following the DESIGN.md file.
 - Use tailwindcss theme colors no hardcodede colors.
-- use all the frontend and UI/UX or web design related skills installed in project for any UI or frontend related work.
+- use all the frontend and UI/UX or web design related or animations skills installed in project for any UI or frontend related work.
+- For the animations use motion and create browser-friendly light and optimized animations and subtle and sleek animations.

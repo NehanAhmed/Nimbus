@@ -1,18 +1,32 @@
 import type { Metadata } from "next";
-import { Arvo, Montserrat } from "next/font/google";
+import { Arvo, McLaren, Montserrat, Outfit, Raleway } from "next/font/google";
 import "./globals.css";
+
+const raleway = Raleway({
+  subsets: ["latin"],
+  variable: "--font-raleway",
+});
+
+const mclaren = McLaren({
+  subsets: ["latin"],
+  variable: "--font-mclaren",
+  weight: "400",
+});
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  variable: "--font-outfit",
+});
 
 const montserrat = Montserrat({
   subsets: ["latin"],
   variable: "--font-montserrat",
-  display: "swap",
 });
 
 const arvo = Arvo({
   subsets: ["latin"],
   variable: "--font-arvo",
   weight: ["400", "700"],
-  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -27,7 +41,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${montserrat.variable} ${arvo.variable}`}>
+      <body
+        className={`${mclaren.variable} ${raleway.variable} ${outfit.variable} ${montserrat.variable} ${arvo.variable}`}
+      >
         {children}
       </body>
     </html>

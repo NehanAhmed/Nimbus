@@ -1,9 +1,23 @@
-import Navbar from "../components/landing2/navbar";
+import { NavBar } from "../components/landing/nav-bar";
+import { Hero } from "../components/landing/hero";
+import { FeatureGrid } from "../components/landing/feature-grid";
+import { Spotlight } from "../components/landing/spotlight";
+import { HowItWorks } from "../components/landing/how-it-works";
+import { ClosingCta } from "../components/landing/closing-cta";
+import { Footer } from "../components/landing/footer";
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-bg">
-      <Navbar />
+    <div className="min-h-screen bg-background">
+      <NavBar />
+      <main>
+        <Hero />
+        <FeatureGrid />
+        <Spotlight />
+        <HowItWorks />
+        <ClosingCta />
+      </main>
+      <Footer />
     </div>
   );
 }
