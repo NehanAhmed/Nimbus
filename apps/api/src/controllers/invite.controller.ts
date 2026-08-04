@@ -20,6 +20,19 @@ export const generateWorkspaceInvite = async (req: Request, res: Response) => {
   const createdById = req.user!.id;
   const workspaceId = req.membership!.workspaceId;
 
+  // Only the owner may mint admin-role invites; otherwise an admin could
+  // grant admin privileges and bypass the owner-only rule in
+  // updateMemberRole.
+  if (role === "admin" && req.membership!.role !== "owner") {
+    sendError(
+      res,
+      "Only the workspace owner can create admin invites",
+      403,
+      {},
+    );
+    return;
+  }
+
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16)))
     .toString("base64url")
     .replace(/=+$/, "");

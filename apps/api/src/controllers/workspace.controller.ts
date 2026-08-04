@@ -258,29 +258,41 @@ export const getWorkspace = async (req: Request, res: Response) => {
 export const deleteWorkspace = async (req: Request, res: Response) => {
   const workspaceId = req.membership!.workspaceId;
 
-  const issueIds = db
-    .select({ id: issues.id })
-    .from(issues)
-    .where(eq(issues.workspaceId, workspaceId));
+  const [existing] = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
 
-  await db.delete(issueLabels).where(inArray(issueLabels.issueId, issueIds));
-  await db.delete(activityLog).where(inArray(activityLog.issueId, issueIds));
-  await db.delete(issues).where(eq(issues.workspaceId, workspaceId));
-  await db.delete(labels).where(eq(labels.workspaceId, workspaceId));
-  await db
-    .delete(workspaceInvites)
-    .where(eq(workspaceInvites.workspaceId, workspaceId));
-  await db
-    .delete(workspaceMembers)
-    .where(eq(workspaceMembers.workspaceId, workspaceId));
-
-  const [deleted] = await db
-    .delete(workspaces)
-    .where(eq(workspaces.id, workspaceId))
-    .returning();
-
-  if (!deleted) {
+  if (!existing) {
     sendError(res, "Workspace not found", 404, {});
+    return;
+  }
+
+  // No transactions on the neon-http driver: the cascade below runs as
+  // sequential deletes. If a step fails, report it explicitly instead of
+  // falling through silently — re-running the delete retries the remaining
+  // rows and is idempotent.
+  try {
+    const issueIds = db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(eq(issues.workspaceId, workspaceId));
+
+    await db.delete(issueLabels).where(inArray(issueLabels.issueId, issueIds));
+    await db.delete(activityLog).where(inArray(activityLog.issueId, issueIds));
+    await db.delete(issues).where(eq(issues.workspaceId, workspaceId));
+    await db.delete(labels).where(eq(labels.workspaceId, workspaceId));
+    await db
+      .delete(workspaceInvites)
+      .where(eq(workspaceInvites.workspaceId, workspaceId));
+    await db
+      .delete(workspaceMembers)
+      .where(eq(workspaceMembers.workspaceId, workspaceId));
+
+    await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+  } catch (error) {
+    console.error("Failed to delete workspace:", error);
+    sendError(res, "Failed to delete workspace", 500, {});
     return;
   }
 
@@ -288,9 +300,9 @@ export const deleteWorkspace = async (req: Request, res: Response) => {
     workspaceId,
     event: {
       type: "workspace.deleted",
-      data: deleted,
+      data: existing,
     },
   });
 
-  sendSuccess(res, deleted, "Workspace deleted successfully", 200);
+  sendSuccess(res, existing, "Workspace deleted successfully", 200);
 };

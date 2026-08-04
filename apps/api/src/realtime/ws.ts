@@ -19,6 +19,7 @@ const allowedOrigins = new Set(
 
 interface AuthenticatedSocket extends WebSocket {
   userId: string;
+  accessTokenExpiresAt: number;
   isAlive: boolean;
   messageWindowStart: number;
   messageCount: number;
@@ -72,7 +73,8 @@ async function subscribeToWorkspaces(
 
       subscribed.add(workspaceId);
       const sockets =
-        workspaceSubscriptions.get(workspaceId) ?? new Set<AuthenticatedSocket>();
+        workspaceSubscriptions.get(workspaceId) ??
+        new Set<AuthenticatedSocket>();
       sockets.add(socket);
       workspaceSubscriptions.set(workspaceId, sockets);
     }
@@ -94,11 +96,15 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return cookies;
 }
 
-function authenticate(req: IncomingMessage): string | null {
+function authenticate(
+  req: IncomingMessage,
+): { userId: string; expiresAt: number } | null {
   const accessToken = parseCookies(req.headers.cookie).accessToken;
   if (!accessToken) return null;
   try {
-    return verifyAccessToken(accessToken).userId;
+    const payload = verifyAccessToken(accessToken);
+    if (!payload.exp || payload.exp * 1000 <= Date.now()) return null;
+    return { userId: payload.userId, expiresAt: payload.exp * 1000 };
   } catch {
     return null;
   }
@@ -118,12 +124,13 @@ export function initWebSocketServer(server: Server): WebSocketServer {
       return;
     }
 
-    const userId = authenticate(req);
-    if (!userId) {
+    const auth = authenticate(req);
+    if (!auth) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();
       return;
     }
+    const userId = auth.userId;
 
     const userSockets = clients.get(userId);
     if (userSockets && userSockets.size >= MAX_CONNECTIONS_PER_USER) {
@@ -133,7 +140,9 @@ export function initWebSocketServer(server: Server): WebSocketServer {
     }
 
     wss.handleUpgrade(req, socket, head, (ws) => {
-      (ws as AuthenticatedSocket).userId = userId;
+      const authenticated = ws as AuthenticatedSocket;
+      authenticated.userId = userId;
+      authenticated.accessTokenExpiresAt = auth.expiresAt;
       wss.emit("connection", ws, req);
     });
   });
@@ -144,7 +153,8 @@ export function initWebSocketServer(server: Server): WebSocketServer {
     socket.messageWindowStart = Date.now();
     socket.messageCount = 0;
 
-    const userSockets = clients.get(socket.userId) ?? new Set<AuthenticatedSocket>();
+    const userSockets =
+      clients.get(socket.userId) ?? new Set<AuthenticatedSocket>();
     userSockets.add(socket);
     clients.set(socket.userId, userSockets);
 
@@ -157,6 +167,13 @@ export function initWebSocketServer(server: Server): WebSocketServer {
     });
 
     socket.on("message", (raw) => {
+      // Re-validate the access token's expiry on every message so a socket
+      // opened just before expiry cannot outlive the access session.
+      if (Date.now() >= socket.accessTokenExpiresAt) {
+        socket.close(1008, "Session expired");
+        return;
+      }
+
       const now = Date.now();
       if (now - socket.messageWindowStart >= MESSAGE_WINDOW_MS) {
         socket.messageWindowStart = now;
@@ -229,7 +246,10 @@ export function sendToUser(userId: string, payload: unknown): void {
   }
 }
 
-export function broadcastToWorkspace(workspaceId: string, payload: unknown): void {
+export function broadcastToWorkspace(
+  workspaceId: string,
+  payload: unknown,
+): void {
   const message = JSON.stringify(payload);
   const sockets = workspaceSubscriptions.get(workspaceId);
   if (!sockets) return;

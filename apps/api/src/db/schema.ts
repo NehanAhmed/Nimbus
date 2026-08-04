@@ -16,7 +16,7 @@ export const usersTable = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
-  refreshToken: text("refresh_token"),
+  refreshTokenHash: text("refresh_token_hash"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()

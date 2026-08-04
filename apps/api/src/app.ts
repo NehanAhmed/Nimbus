@@ -17,12 +17,22 @@ import { env } from "./config.js";
 
 const app: Express = express();
 
+// Trust the single hop in front of the API (reverse proxy / load balancer) so
+// rate limiting sees the real client IP instead of the proxy's.
+app.set("trust proxy", 1);
+
 const allowedOrigins = env.WEB_APP_ORIGIN.split(",").map((origin) =>
   origin.trim(),
 );
 
 app.use(helmet());
-app.use(cors({ origin: allowedOrigins, credentials: true }));
+app.use(
+  cors({
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  }),
+);
 app.use(generalLimiter);
 app.use(express.json());
 app.use(cookieParser());

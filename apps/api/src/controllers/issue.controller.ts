@@ -435,6 +435,26 @@ export const updateIssue = async (req: Request, res: Response) => {
       .map((row) => row.labelId);
     const toAdd = uniqueLabelIds.filter((id) => !existingIds.has(id));
 
+    // Insert new labels first so a failure leaves the original state intact;
+    // if the removal then fails, compensate by removing the just-added rows.
+    if (toAdd.length > 0) {
+      try {
+        await db
+          .insert(issueLabels)
+          .values(toAdd.map((labelId) => ({ issueId, labelId })));
+      } catch (error) {
+        await db
+          .delete(issueLabels)
+          .where(
+            and(
+              eq(issueLabels.issueId, issueId),
+              inArray(issueLabels.labelId, toAdd),
+            ),
+          );
+        throw error;
+      }
+    }
+
     if (toRemove.length > 0) {
       await db
         .delete(issueLabels)
@@ -444,12 +464,6 @@ export const updateIssue = async (req: Request, res: Response) => {
             inArray(issueLabels.labelId, toRemove),
           ),
         );
-    }
-
-    if (toAdd.length > 0) {
-      await db
-        .insert(issueLabels)
-        .values(toAdd.map((labelId) => ({ issueId, labelId })));
     }
 
     if (toAdd.length > 0 || toRemove.length > 0) {

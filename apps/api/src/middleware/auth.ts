@@ -5,6 +5,7 @@ import {
   verifyAccessToken,
   signAccessToken,
   verifyRefreshToken,
+  hashRefreshToken,
 } from "../utils/jwt.js";
 import { db } from "../db/index.js";
 import { usersTable } from "../db/schema.js";
@@ -60,12 +61,12 @@ export async function authMiddleware(
       .select({
         id: usersTable.id,
         email: usersTable.email,
-        refreshToken: usersTable.refreshToken,
+        refreshTokenHash: usersTable.refreshTokenHash,
       })
       .from(usersTable)
       .where(eq(usersTable.id, payload.userId));
 
-    if (!user || user.refreshToken !== refreshToken) {
+    if (!user || user.refreshTokenHash !== hashRefreshToken(refreshToken)) {
       sendError(res, "Invalid session", 401, {});
       return;
     }

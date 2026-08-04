@@ -13,6 +13,12 @@ import {
 import { setAuthCookies, clearAuthCookies } from "../utils/cookies.js";
 import { sendSuccess, sendError } from "../helpers/api.helper.js";
 import { isUniqueViolation } from "../helpers/db.js";
+import { hashRefreshToken } from "../utils/jwt.js";
+
+// Compare against this placeholder hash when the email does not exist so the
+// response time does not reveal whether an account is registered.
+const DUMMY_PASSWORD_HASH =
+  "$2b$10$9ZaYnlg4r0iNq4I9ry1t4OZ8VihBX8QghQjsqiTiqzdWw8qt21ChO";
 
 function toResponse(user: typeof usersTable.$inferSelect): UserResponse {
   return {
@@ -93,7 +99,7 @@ export async function register(req: Request, res: Response): Promise<Response> {
 
   await db
     .update(usersTable)
-    .set({ refreshToken: newRefreshToken })
+    .set({ refreshTokenHash: hashRefreshToken(newRefreshToken) })
     .where(eq(usersTable.id, user.id));
 
   setAuthCookies(res, accessToken, newRefreshToken);
@@ -124,12 +130,12 @@ export async function login(req: Request, res: Response): Promise<Response> {
     .from(usersTable)
     .where(eq(usersTable.email, email));
 
-  if (!user) {
-    return sendError(res, "Invalid email or password", 401);
-  }
-
-  const valid = await comparePassword(password, user.passwordHash);
-  if (!valid) {
+  // Always run bcrypt so missing-account responses take the same time.
+  const valid = await comparePassword(
+    password,
+    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+  );
+  if (!user || !valid) {
     return sendError(res, "Invalid email or password", 401);
   }
 
@@ -143,7 +149,7 @@ export async function login(req: Request, res: Response): Promise<Response> {
 
   await db
     .update(usersTable)
-    .set({ refreshToken })
+    .set({ refreshTokenHash: hashRefreshToken(refreshToken) })
     .where(eq(usersTable.id, user.id));
 
   setAuthCookies(res, accessToken, refreshToken);
@@ -165,7 +171,7 @@ export async function refresh(req: Request, res: Response): Promise<Response> {
       .from(usersTable)
       .where(eq(usersTable.id, payload.userId));
 
-    if (!user || user.refreshToken !== refreshToken) {
+    if (!user || user.refreshTokenHash !== hashRefreshToken(refreshToken)) {
       return sendError(res, "Invalid session", 401);
     }
 
@@ -180,7 +186,7 @@ export async function refresh(req: Request, res: Response): Promise<Response> {
     // rotates it).
     await db
       .update(usersTable)
-      .set({ refreshToken: newRefreshToken })
+      .set({ refreshTokenHash: hashRefreshToken(newRefreshToken) })
       .where(eq(usersTable.id, user.id));
 
     setAuthCookies(res, accessToken, newRefreshToken);
@@ -199,7 +205,7 @@ export async function logout(req: Request, res: Response): Promise<Response> {
       const payload = verifyRefreshToken(refreshToken);
       await db
         .update(usersTable)
-        .set({ refreshToken: null })
+        .set({ refreshTokenHash: null })
         .where(eq(usersTable.id, payload.userId));
     } catch {
       // token already invalid — just clear cookies
