@@ -8,11 +8,11 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://plausible.io",
+      "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
       "font-src 'self'",
-      "connect-src 'self' https://plausible.io https://api.github.com",
+      "connect-src 'self' https://api.github.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

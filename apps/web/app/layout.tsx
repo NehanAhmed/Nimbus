@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { McLaren, Outfit } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "../lib/site";
-import { PlausibleAnalytics } from "../components/analytics/plausible";
 
 const mclaren = McLaren({
   subsets: ["latin"],
@@ -111,7 +110,6 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
         />
-        <PlausibleAnalytics />
         {children}
       </body>
     </html>

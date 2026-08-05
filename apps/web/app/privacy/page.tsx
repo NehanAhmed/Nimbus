@@ -78,27 +78,6 @@ const SECTIONS = [
     ),
   },
   {
-    title: "Site analytics",
-    body: (
-      <>
-        <p>
-          The marketing site uses{" "}
-          <a
-            href="https://plausible.io"
-            className="font-medium text-primary no-underline hover:opacity-80"
-          >
-            Plausible Analytics
-          </a>{" "}
-          to understand aggregate traffic — page views, referrers, and
-          countries. Plausible is cookie-free, does not fingerprint devices,
-          and collects no personal data, so no consent banner is required. The
-          analytics script loads only when the site is configured with a
-          Plausible domain, and it never sees your workspace data.
-        </p>
-      </>
-    ),
-  },
-  {
     title: "Data retention",
     body: (
       <>
