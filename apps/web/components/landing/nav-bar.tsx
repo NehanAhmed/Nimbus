@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AnimatePresence,
   motion,
@@ -15,8 +16,9 @@ import { Wordmark } from "./wordmark";
 import { GitHubButton } from "./github-button";
 
 const NAV_LINKS = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
+  { label: "Features", href: "/features" },
+  { label: "How it works", href: "/how-it-works" },
+  { label: "Get started", href: "/get-started" },
 ];
 
 export function NavBar() {
@@ -39,11 +41,11 @@ export function NavBar() {
       )}
     >
       <nav className={cn(container, "flex h-16 items-center justify-between")}>
-        <a href="#top" aria-label="Nimbus home" className="no-underline">
+        <Link href="/" aria-label="Nimbus home" className="no-underline">
           <Wordmark />
-        </a>
+        </Link>
 
-        <div className="hidden items-center gap-8 md:flex">
+        <div className="hidden items-center gap-6 md:flex">
           {NAV_LINKS.map((link) => (
             <a
               key={link.href}
@@ -64,7 +66,7 @@ export function NavBar() {
           </a>
           <GitHubButton />
           <Button variant="outline" size="sm" asChild>
-            <a href="#get-started">Get started</a>
+            <a href="/get-started">Get started</a>
           </Button>
         </div>
 
@@ -125,7 +127,7 @@ export function NavBar() {
                 <div className="flex items-center gap-2">
                   <GitHubButton />
                   <Button variant="outline" size="sm" asChild>
-                    <a href="#get-started" onClick={() => setOpen(false)}>
+                    <a href="/get-started" onClick={() => setOpen(false)}>
                       Get started
                     </a>
                   </Button>

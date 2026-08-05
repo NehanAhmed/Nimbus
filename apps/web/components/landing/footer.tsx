@@ -4,9 +4,9 @@ const LINK_GROUPS = [
   {
     title: "Product",
     links: [
-      { label: "Features", href: "#features" },
-      { label: "How it works", href: "#how-it-works" },
-      { label: "Get started", href: "#get-started" },
+      { label: "Features", href: "/features" },
+      { label: "How it works", href: "/how-it-works" },
+      { label: "Get started", href: "/get-started" },
     ],
   },
   {
@@ -25,15 +25,15 @@ const LINK_GROUPS = [
     links: [
       { label: "GitHub", href: "https://github.com/NehanAhmed/Nimbus" },
       { label: "Documentation", href: "#" },
-      { label: "License", href: "#" },
+      { label: "License", href: "/terms" },
     ],
   },
   {
     title: "Legal",
     links: [
-      { label: "Privacy", href: "#" },
-      { label: "Terms", href: "#" },
-      { label: "Security", href: "#" },
+      { label: "Privacy", href: "/privacy" },
+      { label: "Terms", href: "/terms" },
+      { label: "Security", href: "/security" },
     ],
   },
 ];

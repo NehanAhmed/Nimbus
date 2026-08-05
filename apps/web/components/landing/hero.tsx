@@ -109,7 +109,7 @@ export function Hero() {
       </Float>
 
       <Float
-        className="absolute top-[42%] right-[11%] xl:right-[19%] hidden -rotate-1 md:block"
+        className="absolute top-[42%] right-[11%] xl:right-[14%] hidden -rotate-1 md:block"
         duration={4.5}
         delay={1.9}
         distance={7}
@@ -214,7 +214,7 @@ export function Hero() {
                 strokeLinejoin="round"
               />
             </svg>
-            Open source under MIT — your data lives in your Postgres
+            Set up in under a minute — invite your whole team
           </motion.p>
         </div>
 

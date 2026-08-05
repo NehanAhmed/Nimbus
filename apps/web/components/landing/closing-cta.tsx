@@ -15,7 +15,10 @@ export function ClosingCta() {
   const reduce = useReducedMotion();
 
   return (
-    <section className="relative overflow-hidden border-t border-hairline bg-canvas-soft">
+    <section
+      id="get-started"
+      className="relative overflow-hidden border-t border-hairline bg-canvas-soft"
+    >
       <span
         aria-hidden
         className="pointer-events-none absolute top-10 left-[8%] size-2.5 rounded-full bg-accent-sky/60"
