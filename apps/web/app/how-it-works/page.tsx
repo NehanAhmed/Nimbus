@@ -3,7 +3,10 @@ import { NavBar } from "../../components/landing/nav-bar";
 import { Footer } from "../../components/landing/footer";
 import { ClosingCta } from "../../components/landing/closing-cta";
 import { PageHero } from "../../components/pages/page-hero";
-import { HowItWorksContent } from "../../components/pages/how-it-works-content";
+import {
+  HowItWorksContent,
+  STEPS,
+} from "../../components/pages/how-it-works-content";
 
 export const metadata: Metadata = {
   title: "How Nimbus Works — Realtime Kanban in 4 Steps",
@@ -14,9 +17,28 @@ export const metadata: Metadata = {
   },
 };
 
+const howToJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  name: "How to start tracking with Nimbus",
+  description:
+    "Set up Nimbus in four steps: create a workspace, invite the team, triage and assign, and ship.",
+  totalTime: "PT10M",
+  step: STEPS.map((step, index) => ({
+    "@type": "HowToStep",
+    position: index + 1,
+    name: step.title,
+    text: `${step.body} ${step.detail}`,
+  })),
+};
+
 export default function HowItWorksPage() {
   return (
     <div className="min-h-screen bg-background">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToJsonLd) }}
+      />
       <NavBar />
       <main>
         <PageHero

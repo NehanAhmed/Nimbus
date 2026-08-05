@@ -9,12 +9,14 @@ const STEPS = [
   {
     title: "Create a workspace",
     body: "Spin up an isolated tenant with its own boards, members, and roles — in seconds, not sprints.",
-    detail: "Boards, members, and roles all live inside it, so nothing ever leaks.",
+    detail:
+      "Boards, members, and roles all live inside it, so nothing ever leaks.",
   },
   {
     title: "Invite the team",
     body: "Send invites with the right role attached. Owner, admin, member — each scoped to what they need.",
-    detail: "Access is right from day one, because the invite carries the role.",
+    detail:
+      "Access is right from day one, because the invite carries the role.",
   },
   {
     title: "Triage and assign",
@@ -24,9 +26,12 @@ const STEPS = [
   {
     title: "Ship",
     body: "Move cards through to done and watch it land on every screen in realtime — then start the next loop.",
-    detail: "Every screen updates the moment a card moves. No refresh, no chasing.",
+    detail:
+      "Every screen updates the moment a card moves. No refresh, no chasing.",
   },
 ];
+
+export { STEPS };
 
 const PERKS = [
   {

@@ -8,11 +8,13 @@ const LINK_GROUPS = [
       { label: "How it works", href: "/how-it-works" },
       { label: "Get started", href: "/get-started" },
       { label: "Pricing", href: "/pricing" },
+      { label: "Glossary", href: "/glossary" },
     ],
   },
   {
     title: "Compare",
     links: [
+      { label: "All comparisons", href: "/compare" },
       { label: "Nimbus vs Jira", href: "/compare/nimbus-vs-jira" },
       { label: "Nimbus vs Linear", href: "/compare/nimbus-vs-linear" },
       { label: "Nimbus vs Trello", href: "/compare/nimbus-vs-trello" },
@@ -120,13 +122,33 @@ const MailIcon = () => (
 );
 
 const EXTERNAL = [
-  { label: "GitHub", href: "https://github.com/NehanAhmed", icon: <GitHubIcon /> },
+  {
+    label: "GitHub",
+    href: "https://github.com/NehanAhmed",
+    icon: <GitHubIcon />,
+  },
   { label: "Portfolio", href: "https://www.nehan.site", icon: <GlobeIcon /> },
-  { label: "LinkedIn", href: "https://www.linkedin.com/in/nehanahmed", icon: <LinkedInIcon /> },
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/nehanahmed",
+    icon: <LinkedInIcon />,
+  },
   { label: "X", href: "https://x.com/Nehanahmed988", icon: <XIcon /> },
-  { label: "Instagram", href: "https://instagram.com/__nehanahmed", icon: <InstagramIcon /> },
-  { label: "Facebook", href: "https://www.facebook.com/profile.php?id=61557055856757", icon: <FacebookIcon /> },
-  { label: "Email", href: "mailto:nehanahmed2k23@gmail.com", icon: <MailIcon /> },
+  {
+    label: "Instagram",
+    href: "https://instagram.com/__nehanahmed",
+    icon: <InstagramIcon />,
+  },
+  {
+    label: "Facebook",
+    href: "https://www.facebook.com/profile.php?id=61557055856757",
+    icon: <FacebookIcon />,
+  },
+  {
+    label: "Email",
+    href: "mailto:nehanahmed2k23@gmail.com",
+    icon: <MailIcon />,
+  },
 ];
 
 export function Footer() {

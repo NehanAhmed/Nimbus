@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@nimbus/ui": "*",
+    "@vercel/og": "^0.11.1",
     "framer-motion": "11.18.2",
     "next": "16.2.0",
     "react": "^19.2.0",
