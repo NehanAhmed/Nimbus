@@ -30,8 +30,8 @@ const STEPS = [
 
 const PERKS = [
   {
-    title: "No setup gymnastics",
-    body: "A documented stack, one command to boot, and a schema that applies itself.",
+    title: "Zero setup",
+    body: "Sign up, sign in, and the board is live. Nothing to install, nothing to run, nothing to maintain.",
   },
   {
     title: "Right-sized permissions",

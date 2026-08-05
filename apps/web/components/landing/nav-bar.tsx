@@ -58,15 +58,9 @@ export function NavBar() {
         </div>
 
         <div className="hidden items-center gap-3 md:flex">
-          <a
-            href="#"
-            className="px-1 font-sans text-[15px] text-ink-secondary no-underline transition-colors duration-150 hover:text-ink"
-          >
-            Sign in
-          </a>
           <GitHubButton />
           <Button variant="outline" size="sm" asChild>
-            <a href="/get-started">Get started</a>
+            <a href="/get-started">Get started free</a>
           </Button>
         </div>
 
@@ -118,17 +112,11 @@ export function NavBar() {
                 </a>
               ))}
               <div className="mt-2 flex items-center justify-between gap-3 border-t border-hairline pt-4">
-                <a
-                  href="#"
-                  className="px-2 font-sans text-[15px] text-ink-secondary no-underline"
-                >
-                  Sign in
-                </a>
                 <div className="flex items-center gap-2">
                   <GitHubButton />
                   <Button variant="outline" size="sm" asChild>
                     <a href="/get-started" onClick={() => setOpen(false)}>
-                      Get started
+                      Get started free
                     </a>
                   </Button>
                 </div>

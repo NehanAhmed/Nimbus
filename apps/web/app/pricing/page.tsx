@@ -1,0 +1,138 @@
+import type { Metadata } from "next";
+import { Badge } from "@nimbus/ui/components/ui/badge";
+import { Button } from "@nimbus/ui/components/ui/button";
+import { cn } from "@nimbus/ui/lib/utils";
+import { NavBar } from "../../components/landing/nav-bar";
+import { Footer } from "../../components/landing/footer";
+import { ClosingCta } from "../../components/landing/closing-cta";
+import { Spotlight } from "../../components/landing/spotlight";
+import { container } from "../../components/landing/container";
+import { Reveal } from "../../components/landing/reveal";
+import { PageHero } from "../../components/pages/page-hero";
+import { siteConfig } from "../../lib/site";
+
+export const metadata: Metadata = {
+  title: "Pricing — Nimbus Realtime Kanban Board",
+  description:
+    "Nimbus is free to use — unlimited boards, issues, and team members. No per-seat pricing, no credit card, nothing to install.",
+  alternates: {
+    canonical: "/pricing",
+  },
+};
+
+const INCLUDED = [
+  "Unlimited boards",
+  "Unlimited issues",
+  "Unlimited team members",
+  "Realtime kanban boards",
+  "Workspaces with roles (owner · admin · member)",
+  "Full-text issue search",
+  "Labels and filtering",
+  "Presence indicators",
+  "Activity log",
+  "JWT auth with rotating refresh tokens",
+];
+
+export default function PricingPage() {
+  return (
+    <div className="min-h-screen bg-background">
+      <NavBar />
+      <main>
+        <PageHero
+          badge="Pricing"
+          title="Free for every team. No per-seat games."
+          description="Nimbus is $0 for everyone — unlimited boards, issues, and members. No credit card, no trial clock, no paid tier hiding the real product."
+        />
+
+        <section className="pb-20 lg:pb-28">
+          <div className={container}>
+            <Reveal>
+              <div className="mx-auto max-w-[560px] overflow-hidden rounded-xl border border-hairline bg-card shadow-soft">
+                <div className="flex items-center justify-between gap-4 border-b border-hairline px-8 py-5">
+                  <div>
+                    <p className="font-heading text-lg font-bold text-ink">
+                      Free
+                    </p>
+                    <p className="text-sm text-ink-muted">
+                      For every team, forever
+                    </p>
+                  </div>
+                  <p className="font-heading text-3xl font-bold text-ink">
+                    $0
+                    <span className="ml-1 text-sm font-normal text-ink-muted">
+                      /month
+                    </span>
+                  </p>
+                </div>
+                <div className="px-8 py-7">
+                  <ul className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                    {INCLUDED.map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-start gap-2.5 text-[15px] leading-[1.5] text-ink"
+                      >
+                        <span
+                          aria-hidden
+                          className="mt-[7px] block size-1.5 shrink-0 rounded-full bg-accent-green"
+                        />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-8">
+                    <Button size="lg" asChild>
+                      <a href="/get-started">Get started free</a>
+                    </Button>
+                  </div>
+                  <p className="mt-4 text-[13px] text-ink-muted">
+                    No credit card required. Sign up with your email and sign
+                    in from any browser.
+                  </p>
+                </div>
+              </div>
+            </Reveal>
+
+            <div className="mx-auto mt-8 max-w-[560px]">
+              <Reveal delay={0.08}>
+                <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-card px-8 py-6">
+                  <Badge>Enterprise / paid</Badge>
+                  <p className="text-[15px] leading-[1.6] text-ink-muted">
+                    Not available yet. Nimbus is free for every team today;
+                    paid plans may be offered in the future.
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    Questions about larger teams? Email{" "}
+                    <a
+                      href={`mailto:${siteConfig.email}`}
+                      className={cn(
+                        "font-medium text-primary underline-offset-4",
+                        "hover:underline"
+                      )}
+                    >
+                      {siteConfig.email}
+                    </a>{" "}
+                    or ask the community on{" "}
+                    <a
+                      href={siteConfig.github}
+                      className={cn(
+                        "font-medium text-primary underline-offset-4",
+                        "hover:underline"
+                      )}
+                    >
+                      GitHub
+                    </a>
+                    .
+                  </p>
+                </div>
+              </Reveal>
+            </div>
+          </div>
+        </section>
+
+        <Spotlight />
+        <ClosingCta />
+      </main>
+      <Footer />
+    </div>
+  );
+}

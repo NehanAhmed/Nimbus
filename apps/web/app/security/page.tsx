@@ -7,9 +7,12 @@ import { LegalDoc, LegalSection } from "../../components/pages/legal-doc";
 import { Reveal } from "../../components/landing/reveal";
 
 export const metadata: Metadata = {
-  title: "Security — Nimbus",
+  title: "Security — Nimbus Realtime Issue Tracker",
   description:
-    "How Nimbus keeps work safe — JWT sessions, workspace-scoped roles, rate limiting, and encrypted storage. Plus how to report a vulnerability.",
+    "How Nimbus keeps work safe: JWT sessions, workspace-scoped roles, rate limiting, and encrypted storage. Plus how to report a vulnerability.",
+  alternates: {
+    canonical: "/security",
+  },
 };
 
 const CONTACT = "mailto:nehanahmed2k23@gmail.com";
@@ -74,10 +77,9 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          Traffic is encrypted in transit with TLS. Hosted storage is
-          encrypted by the provider, and self-hosted deployments keep data in
-          your own Postgres. Secrets are read from environment variables,
-          never committed or logged.
+          Traffic is encrypted in transit with TLS, and data is encrypted at
+          rest on provider-managed storage. Secrets are read from environment
+          variables, never committed or logged.
         </p>
       </>
     ),

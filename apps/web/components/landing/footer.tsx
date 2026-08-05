@@ -7,25 +7,33 @@ const LINK_GROUPS = [
       { label: "Features", href: "/features" },
       { label: "How it works", href: "/how-it-works" },
       { label: "Get started", href: "/get-started" },
+      { label: "Pricing", href: "/pricing" },
     ],
   },
   {
-    title: "Resources",
+    title: "Compare",
     links: [
-      {
-        label: "API reference",
-        href: "https://github.com/NehanAhmed/Nimbus/tree/main/docs",
-      },
-      { label: "Roadmap", href: "#" },
-      { label: "Changelog", href: "#" },
+      { label: "Nimbus vs Jira", href: "/compare/nimbus-vs-jira" },
+      { label: "Nimbus vs Linear", href: "/compare/nimbus-vs-linear" },
+      { label: "Nimbus vs Trello", href: "/compare/nimbus-vs-trello" },
     ],
   },
   {
     title: "Developer",
     links: [
+      {
+        label: "API reference",
+        href: "https://github.com/NehanAhmed/Nimbus/tree/main/docs",
+      },
       { label: "GitHub", href: "https://github.com/NehanAhmed/Nimbus" },
-      { label: "Documentation", href: "#" },
       { label: "License", href: "/terms" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { label: "About", href: "/about" },
+      { label: "Contact", href: "/contact" },
     ],
   },
   {

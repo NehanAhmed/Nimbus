@@ -5,9 +5,12 @@ import { PageHero } from "../../components/pages/page-hero";
 import { LegalDoc, LegalSection } from "../../components/pages/legal-doc";
 
 export const metadata: Metadata = {
-  title: "Terms — Nimbus",
+  title: "Terms of Service — Nimbus",
   description:
-    "The terms for using Nimbus — the service, acceptable use, the MIT license, disclaimers, and your responsibilities.",
+    "The terms for using Nimbus: the service, accounts, acceptable use, disclaimers, and your responsibilities. Simple terms, honestly written.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 const CONTACT = "mailto:nehanahmed2k23@gmail.com";
@@ -31,9 +34,9 @@ const SECTIONS = [
       <>
         <p>
           Nimbus is a realtime kanban issue tracker: workspaces, boards,
-          issues, labels, and activity, synced over WebSockets. The software
-          is self-hostable, so you may run it entirely on your own
-          infrastructure.
+          issues, labels, and activity, synced over WebSockets. It is a hosted
+          web app — you sign in from any browser, and we run the service for
+          you.
         </p>
       </>
     ),
@@ -115,9 +118,8 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          You can stop using Nimbus at any time. Because it is self-hostable,
-          there is no lock-in — export your data and move on, or keep running
-          your instance forever.
+          You can stop using Nimbus at any time. Export your data and delete
+          your account — nothing locks you in.
         </p>
       </>
     ),

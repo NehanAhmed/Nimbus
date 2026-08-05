@@ -9,10 +9,6 @@
   --font-sans: var(--font-outfit), system-ui, sans-serif;
   --font-heading: var(--font-mclaren), system-ui, sans-serif;
   --font-mclaren: var(--font-mclaren), system-ui, sans-serif;
-  /* Alternatives — swap back by switching the two lines above.
-  --font-sans: var(--font-arvo), Georgia, "Times New Roman", serif;
-  --font-heading: var(--font-montserrat), system-ui, sans-serif;
-  --font-heading: var(--font-raleway), system-ui, sans-serif; */
   --radius-xs: 0.25rem;
   --radius-sm: calc(var(--radius) - 7px);
   --radius-md: calc(var(--radius) - 4px);
@@ -137,10 +133,7 @@
 
 :root {
   --font-mclaren: "McLaren", system-ui, sans-serif;
-  --font-raleway: "Raleway", system-ui, sans-serif;
   --font-outfit: "Outfit", system-ui, sans-serif;
-  --font-montserrat: "Montserrat", system-ui, sans-serif;
-  --font-arvo: "Arvo", Georgia, "Times New Roman", serif;
   --radius: 0.75rem;
   --background: oklch(0.9706 0.0017 67.8);
   --foreground: oklch(0 0 0);

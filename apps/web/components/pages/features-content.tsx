@@ -1,4 +1,5 @@
 import { Badge } from "@nimbus/ui/components/ui/badge";
+import Link from "next/link";
 import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "../landing/container";
 import { Reveal } from "../landing/reveal";
@@ -56,11 +57,11 @@ const FEATURES = [
     caption: "Every change, recorded",
   },
   {
-    label: "Self-host",
+    label: "Hosted",
     dot: "bg-accent-purple",
-    title: "Self-hostable",
-    body: "Run Nimbus on your own infrastructure with your own Postgres. Your data never has to leave your control.",
-    caption: "Your Postgres, your data",
+    title: "Zero setup",
+    body: "Sign up, sign in, and the board is live in minutes. Nothing to install, no server to run, no infrastructure to maintain.",
+    caption: "Free forever, nothing to install",
   },
 ];
 
@@ -105,6 +106,33 @@ export function FeaturesContent() {
             </Reveal>
           ))}
         </div>
+
+        <Reveal delay={0.1}>
+          <p className="mt-12 text-center font-sans text-[15px] text-ink-muted">
+            Weigh Nimbus against the field:{" "}
+            <Link
+              href="/compare/nimbus-vs-jira"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Jira
+            </Link>
+            ,{" "}
+            <Link
+              href="/compare/nimbus-vs-linear"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Linear
+            </Link>
+            , and{" "}
+            <Link
+              href="/compare/nimbus-vs-trello"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Trello
+            </Link>
+            .
+          </p>
+        </Reveal>
       </div>
     </section>
   );

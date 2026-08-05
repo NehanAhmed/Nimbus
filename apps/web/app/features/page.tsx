@@ -7,9 +7,12 @@ import { PageHero } from "../../components/pages/page-hero";
 import { FeaturesContent } from "../../components/pages/features-content";
 
 export const metadata: Metadata = {
-  title: "Features — Nimbus",
+  title: "Features — Nimbus Realtime Kanban Board",
   description:
-    "A realtime kanban board, workspaces with roles, issue search, labels, presence, and an activity log — one quiet board for the whole team.",
+    "A realtime kanban board, workspaces with roles, full-text issue search, labels, presence, and an activity log. One quiet board for the whole team.",
+  alternates: {
+    canonical: "/features",
+  },
 };
 
 export default function FeaturesPage() {
@@ -19,8 +22,8 @@ export default function FeaturesPage() {
       <main>
         <PageHero
           badge="Features"
-          title="Everything a team needs to track work."
-          description="One board for planning, tracking, and shipping — with the plumbing handled."
+          title="Built for shipping, not for configuration."
+          description="Realtime kanban, workspaces with roles, full-text search, labels, presence, and an activity log — the plumbing is handled so the board stays the focus."
         />
         <FeaturesContent />
         <Spotlight />

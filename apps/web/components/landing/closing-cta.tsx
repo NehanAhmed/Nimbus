@@ -9,7 +9,7 @@ import { PresenceChip } from "./presence-chip";
 import { Avatar } from "./avatar";
 import { Float } from "./float";
 
-const GITHUB_URL = "https://github.com/NehanAhmed/Nimbus";
+const GET_STARTED_URL = "/get-started";
 
 export function ClosingCta() {
   const reduce = useReducedMotion();
@@ -94,7 +94,7 @@ export function ClosingCta() {
           <Reveal delay={0.05}>
             <Badge>
               <span className="block size-1.5 rounded-full bg-accent-teal" />
-              Free to self-host
+              Free to use
             </Badge>
           </Reveal>
 
@@ -114,9 +114,7 @@ export function ClosingCta() {
           <Reveal delay={0.2}>
             <div className="mt-9">
               <Button asChild variant="pill" className="h-11 px-8 text-base">
-                <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-                  Get started
-                </a>
+                <a href={GET_STARTED_URL}>Get started free</a>
               </Button>
             </div>
           </Reveal>

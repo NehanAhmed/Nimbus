@@ -4,29 +4,24 @@ import { Reveal } from "../landing/reveal";
 
 const STEPS = [
   {
-    title: "Clone the repository",
-    body: "Grab the latest source from GitHub — the whole stack lives in one repo.",
-    code: "git clone https://github.com/NehanAhmed/Nimbus.git",
+    title: "Create your account",
+    body: "Sign up with your email and a password. No credit card, no trial timer, no surprises.",
+    tag: "Under a minute",
   },
   {
-    title: "Install dependencies",
-    body: "Bun installs everything and pins it to a single, tested version.",
-    code: "bun install",
+    title: "Create a workspace",
+    body: "Name it and invite the team. Invites carry the role — owner, admin, member — so access is right from day one.",
+    tag: "Free forever",
   },
   {
-    title: "Configure the environment",
-    body: "Copy the template, then drop in your Postgres URL and JWT secrets.",
-    code: "cp apps/api/.env.example apps/api/.env.local",
+    title: "Set up your board",
+    body: "Add lists and cards, color-code with labels, and assign owners. The backlog stays searchable in a keystroke.",
+    tag: "No setup",
   },
   {
-    title: "Apply the schema",
-    body: "Drizzle pushes the tables straight to your database — no migration juggling.",
-    code: "cd apps/api && bunx drizzle-kit push",
-  },
-  {
-    title: "Start the stack",
-    body: "Dev servers boot the web app and API together. Your board is live.",
-    code: "turbo dev",
+    title: "Ship and repeat",
+    body: "Move cards through to done and watch every screen update in realtime — then start the next loop.",
+    tag: "Live in realtime",
   },
 ];
 
@@ -42,6 +37,12 @@ const NEXT = [
     body: "Walk the four-step loop from empty workspace to shipped.",
     href: "/how-it-works",
     cta: "How it works",
+  },
+  {
+    title: "Weigh the alternatives",
+    body: "Honest, dated comparisons against Jira, Linear, and Trello.",
+    href: "/compare/nimbus-vs-jira",
+    cta: "Compare tools",
   },
 ];
 
@@ -59,16 +60,16 @@ export function GetStartedContent() {
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     <div className="pt-1">
-                      <h3 className="font-heading text-[20px] font-bold leading-[1.3] tracking-[-0.01em] text-ink">
+                      <h2 className="font-heading text-[20px] font-bold leading-[1.3] tracking-[-0.01em] text-ink">
                         {step.title}
-                      </h3>
+                      </h2>
                       <p className="mt-2 max-w-[52ch] text-[15px] leading-[1.6] text-ink-muted">
                         {step.body}
                       </p>
                     </div>
                   </div>
                   <code className="shrink-0 self-start rounded-md border border-hairline bg-canvas-soft px-3 py-2 font-mono text-[13px] text-ink-secondary lg:self-center">
-                    {step.code}
+                    {step.tag}
                   </code>
                 </div>
               </Reveal>
@@ -79,7 +80,12 @@ export function GetStartedContent() {
 
       <section className="pb-20 lg:pb-28">
         <div className={container}>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Reveal>
+            <h2 className="font-heading text-[clamp(1.875rem,3.5vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.025em] text-ink">
+              Next steps
+            </h2>
+          </Reveal>
+          <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2">
             {NEXT.map((item, index) => (
               <Reveal key={item.title} delay={index * 0.07}>
                 <div className="flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-7 transition-shadow duration-300 hover:shadow-soft">

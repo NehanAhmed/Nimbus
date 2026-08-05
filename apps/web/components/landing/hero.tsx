@@ -164,7 +164,7 @@ export function Hero() {
             className="mt-8 flex flex-wrap items-center justify-center gap-3"
           >
             <Button asChild variant="pill" className="h-11 px-7 text-base">
-              <a href="#get-started">Get started</a>
+              <a href="#get-started">Get started free</a>
             </Button>
             <Button
               variant="pill-secondary"

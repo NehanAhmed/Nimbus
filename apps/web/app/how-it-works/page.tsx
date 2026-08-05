@@ -6,9 +6,12 @@ import { PageHero } from "../../components/pages/page-hero";
 import { HowItWorksContent } from "../../components/pages/how-it-works-content";
 
 export const metadata: Metadata = {
-  title: "How it works — Nimbus",
+  title: "How Nimbus Works — Realtime Kanban in 4 Steps",
   description:
-    "Create a workspace, invite the team, triage and assign, ship. Nimbus fits the same four-step loop from sprint to sprint.",
+    "Create a workspace, invite the team, triage and assign, ship. Nimbus fits the same four-step loop from sprint to sprint, for teams of two or two hundred.",
+  alternates: {
+    canonical: "/how-it-works",
+  },
 };
 
 export default function HowItWorksPage() {

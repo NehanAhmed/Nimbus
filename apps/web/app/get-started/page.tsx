@@ -6,9 +6,12 @@ import { PageHero } from "../../components/pages/page-hero";
 import { GetStartedContent } from "../../components/pages/get-started-content";
 
 export const metadata: Metadata = {
-  title: "Get started — Nimbus",
+  title: "Get Started — Sign Up for Nimbus in Minutes",
   description:
-    "Self-host Nimbus in five steps — clone the repo, install, configure, apply the schema, and start the stack. Your board is live in minutes.",
+    "Sign up, sign in, and invite your team. Nimbus runs entirely in your browser, nothing to install and no server to run. Your realtime board is live in minutes.",
+  alternates: {
+    canonical: "/get-started",
+  },
 };
 
 export default function GetStartedPage() {
@@ -18,8 +21,8 @@ export default function GetStartedPage() {
       <main>
         <PageHero
           badge="Get started"
-          title="Set up Nimbus in under a minute."
-          description="Self-host on your own Postgres, or run it locally first — everything you need is on GitHub."
+          title="Start tracking in minutes, not weeks."
+          description="Sign up, create a workspace, and invite the team. Everything runs in your browser — nothing to install, no server to run."
         />
         <GetStartedContent />
         <ClosingCta />
