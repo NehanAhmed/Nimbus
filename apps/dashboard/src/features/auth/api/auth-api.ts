@@ -1,4 +1,10 @@
-import type { LoginInput, RegisterInput, UserResponse } from "@nimbus/types/types/auth.js";
+import type {
+  ChangePasswordInput,
+  LoginInput,
+  RegisterInput,
+  UpdateProfileInput,
+  UserResponse,
+} from "@nimbus/types/types/auth.js";
 import { apiFetch } from "../../../lib/api";
 
 /**
@@ -42,4 +48,29 @@ export function logoutUser(): Promise<void> {
 /** `GET /auth/profile` — the current authenticated user, or a 401 when logged out. */
 export function fetchProfile(): Promise<UserResponse> {
   return apiFetch<UserResponse>("/auth/profile");
+}
+
+/**
+ * `PATCH /auth/profile` — updates the current user's `name` and/or `email`.
+ * Resolves with the updated user. Rejects with a 409 `ApiError` if the new
+ * name or email collides with another account.
+ */
+export function updateProfile(input: UpdateProfileInput): Promise<UserResponse> {
+  return apiFetch<UserResponse>("/auth/profile", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * `POST /auth/change-password` — verifies the current password and replaces it
+ * with `newPassword`. Revokes the session server-side (the API clears the auth
+ * cookies), so the caller must sign the user out afterwards. Rejects with a
+ * 401 `ApiError` when the current password is wrong.
+ */
+export function changePassword(input: ChangePasswordInput): Promise<void> {
+  return apiFetch<void>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

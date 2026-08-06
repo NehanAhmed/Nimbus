@@ -19,7 +19,6 @@ Key capabilities: realtime kanban boards, isolated workspaces with roles (owner,
 - [Home](${base}/)
 - [Features](${base}/features)
 - [How it works](${base}/how-it-works)
-- [Get started](${base}/get-started)
 - [Pricing](${base}/pricing)
 - [Pricing (markdown)](${base}/pricing.md)
 - [About](${base}/about)

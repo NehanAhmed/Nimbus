@@ -8,8 +8,7 @@ import { Reveal } from "./reveal";
 import { PresenceChip } from "./presence-chip";
 import { Avatar } from "./avatar";
 import { Float } from "./float";
-
-const GET_STARTED_URL = "/get-started";
+import { registerUrl } from "../../lib/site";
 
 export function ClosingCta() {
   const reduce = useReducedMotion();
@@ -114,7 +113,7 @@ export function ClosingCta() {
           <Reveal delay={0.2}>
             <div className="mt-9">
               <Button asChild variant="pill" className="h-11 px-8 text-base">
-                <a href={GET_STARTED_URL}>Get started free</a>
+                <a href={registerUrl}>Get started free</a>
               </Button>
             </div>
           </Reveal>

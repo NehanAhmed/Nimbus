@@ -7,6 +7,7 @@ import { container } from "./container";
 import { ProductWindow } from "./product-window";
 import { Avatar } from "./avatar";
 import { Float } from "./float";
+import { registerUrl } from "../../lib/site";
 
 const GITHUB_URL = "https://github.com/NehanAhmed/Nimbus";
 
@@ -164,7 +165,7 @@ export function Hero() {
             className="mt-8 flex flex-wrap items-center justify-center gap-3"
           >
             <Button asChild variant="pill" className="h-11 px-7 text-base">
-              <a href="#get-started">Get started free</a>
+              <a href={registerUrl}>Get started free</a>
             </Button>
             <Button
               variant="pill-secondary"

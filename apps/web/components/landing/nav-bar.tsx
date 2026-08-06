@@ -14,11 +14,11 @@ import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "./container";
 import { Wordmark } from "./wordmark";
 import { GitHubButton } from "./github-button";
+import { registerUrl } from "../../lib/site";
 
 const NAV_LINKS = [
   { label: "Features", href: "/features" },
   { label: "How it works", href: "/how-it-works" },
-  { label: "Get started", href: "/get-started" },
 ];
 
 export function NavBar() {
@@ -60,7 +60,7 @@ export function NavBar() {
         <div className="hidden items-center gap-3 md:flex">
           <GitHubButton />
           <Button variant="outline" size="sm" asChild>
-            <a href="/get-started">Get started free</a>
+            <a href={registerUrl}>Get started free</a>
           </Button>
         </div>
 
@@ -115,7 +115,7 @@ export function NavBar() {
                 <div className="flex items-center gap-2">
                   <GitHubButton />
                   <Button variant="outline" size="sm" asChild>
-                    <a href="/get-started" onClick={() => setOpen(false)}>
+                    <a href={registerUrl} onClick={() => setOpen(false)}>
                       Get started free
                     </a>
                   </Button>

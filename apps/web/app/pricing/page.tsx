@@ -9,7 +9,7 @@ import { Spotlight } from "../../components/landing/spotlight";
 import { container } from "../../components/landing/container";
 import { Reveal } from "../../components/landing/reveal";
 import { PageHero } from "../../components/pages/page-hero";
-import { siteConfig } from "../../lib/site";
+import { siteConfig, registerUrl } from "../../lib/site";
 
 export const metadata: Metadata = {
   title: "Pricing — Nimbus Realtime Kanban Board",
@@ -117,7 +117,7 @@ export default function PricingPage() {
                   </ul>
                   <div className="mt-8">
                     <Button size="lg" asChild>
-                      <a href="/get-started">Get started free</a>
+                      <a href={registerUrl}>Get started free</a>
                     </Button>
                   </div>
                   <p className="mt-4 text-[13px] text-ink-muted">

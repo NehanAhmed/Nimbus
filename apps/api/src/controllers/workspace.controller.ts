@@ -250,7 +250,7 @@ export const getWorkspace = async (req: Request, res: Response) => {
 
   sendSuccess(
     res,
-    { ...workspace, memberCount: row?.memberCount ?? 0 },
+    { ...workspace, memberCount: row?.memberCount ?? 0, role: req.membership!.role },
     "Workspace retrieved successfully",
   );
 };

@@ -42,6 +42,36 @@ export const loginSchema = z.object({
     ),
 });
 
+// Partial profile update — at least one of `name` or `email` must be provided.
+export const updateProfileSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Name is required")
+      .max(100, "Name must be at most 100 characters")
+      .optional(),
+    email: emailSchema.optional(),
+  })
+  .refine(
+    (value) => value.name !== undefined || value.email !== undefined,
+    {
+      message: "Provide at least one of name or email to update",
+      path: ["form"],
+    },
+  );
+
+export const changePasswordSchema = z.object({
+  currentPassword: z
+    .string()
+    .min(1, "Current password is required")
+    .refine(
+      (value) => utf8ByteLength(value) <= MAX_PASSWORD_BYTES,
+      "Current password must be at most 72 bytes",
+    ),
+  newPassword: passwordSchema,
+});
+
 export const userResponseSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),

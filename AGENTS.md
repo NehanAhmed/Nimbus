@@ -2,7 +2,7 @@
 
 ## Package manager
 
-- **Bun** only. `bun install` (not npm/pnpm/yarn). Root `devEngines` pins bun 1.3.14. Lockfile: `bun.lock`. Node: `.nvmrc` = 20.20.2.
+- **Bun** only. `bun install` (not npm/pnpm/yarn). Root `devEngines` pins bun 1.3.14. Lockfile: `bun.lock`. Node: `.nvmrc` = 24.14.1.
 - Workspaces defined at root: `apps/*`, `packages/*`.
 
 ## Dev commands (run from root unless noted)
@@ -26,7 +26,7 @@
 ## Architecture
 
 - **Turborepo monorepo** (turbo ^2.10.7) — two Next.js 16.2 apps, one Express app, four internal packages.
-- `apps/web` — Next.js 16, React 19, App Router, port 3000. **A finished marketing site, not boilerplate**: landing + pricing/about/contact/features/how-it-works/get-started/privacy/terms/security pages, Linear/Trello compare hub, glossary, and SEO infra (`robots.ts`, `sitemap.ts`, `manifest.ts`, `llms.txt`, `okf/*.md` knowledge-bundle routes, OG/Twitter images). Tailwind v4; motion via `framer-motion`; landing components live in `apps/web/components/landing/`, SEO content data in `apps/web/lib/site.ts`. The product (kanban board) is not built yet.
+- `apps/web` — Next.js 16, React 19, App Router, port 3000. **A finished marketing site, not boilerplate**: landing + pricing/about/contact/features/how-it-works/privacy/terms/security pages, Linear/Trello compare hub, glossary, and SEO infra (`robots.ts`, `sitemap.ts`, `manifest.ts`, `llms.txt`, `okf/*.md` knowledge-bundle routes, OG/Twitter images). Tailwind v4; motion via `framer-motion`; landing components live in `apps/web/components/landing/`, SEO content data in `apps/web/lib/site.ts`. The product (kanban board) is not built yet.
 - `apps/docs` — secondary Next.js app (port 3001). Still create-turbo boilerplate.
 - `apps/api` — Express 5 + TypeScript, **ESM** (`"type": "module"`): all relative imports need the `.js` extension (`./routes/auth.js`). Dev = `tsx watch`, build = `tsc` → `dist/`. Real code: auth, workspaces (workspaces, members, invites), issues, labels, activity log, plus **realtime** (WebSocket + Redis pub/sub — see below).
 - `packages/types` (`@nimbus/types`) — shared Zod v3 schemas + TS types + `constants.ts` (roles). Exports `./*.js` → `./src/*.ts`. **The API imports from this; update schemas here, not in the API.**

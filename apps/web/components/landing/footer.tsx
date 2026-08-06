@@ -6,7 +6,6 @@ const LINK_GROUPS = [
     links: [
       { label: "Features", href: "/features" },
       { label: "How it works", href: "/how-it-works" },
-      { label: "Get started", href: "/get-started" },
       { label: "Pricing", href: "/pricing" },
       { label: "Glossary", href: "/glossary" },
     ],

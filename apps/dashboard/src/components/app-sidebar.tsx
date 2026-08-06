@@ -1,15 +1,13 @@
 import type { ComponentProps } from "react";
 import {
   Bug,
-  Cloud,
-  Code,
   LayoutDashboard,
   ListTodo,
   Milestone,
-  Palette,
   Rocket,
   Settings2,
   Tag,
+  UserRound,
 } from "lucide-react";
 
 import { NavMain } from "./nav-main";
@@ -25,31 +23,19 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 
-// Placeholder data. Teams and boards wire to the workspaces API when available.
+// Placeholder data. Boards wire to the workspaces API when available.
 const data = {
-  teams: [
-    {
-      name: "Nimbus",
-      logo: Cloud,
-      plan: "Team",
-    },
-    {
-      name: "Design Studio",
-      logo: Palette,
-      plan: "Workspace",
-    },
-    {
-      name: "Engineering",
-      logo: Code,
-      plan: "Workspace",
-    },
-  ],
   navMain: [
     {
       title: "Dashboard",
       url: "/",
       icon: LayoutDashboard,
       isActive: true,
+    },
+    {
+      title: "Profile",
+      url: "/profile",
+      icon: UserRound,
     },
     {
       title: "Issues",
@@ -92,7 +78,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
-        <TeamSwitcher teams={data.teams} />
+        <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <NavMain items={data.navMain} />

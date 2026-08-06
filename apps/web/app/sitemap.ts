@@ -23,12 +23,6 @@ const ROUTES = [
     lastModified: "2026-08-05",
   },
   {
-    path: "/get-started",
-    changeFrequency: "monthly",
-    priority: 0.9,
-    lastModified: "2026-08-05",
-  },
-  {
     path: "/pricing",
     changeFrequency: "monthly",
     priority: 0.9,

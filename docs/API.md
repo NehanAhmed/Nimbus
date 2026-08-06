@@ -69,9 +69,29 @@ Revokes the refresh token in the DB if a valid one is present, then clears both 
 
 `200` — current user: `{ id, email, name, createdAt, updatedAt }`.
 
+### PATCH /auth/profile
+`generalLimiter` · `authMiddleware`.
+
+```json
+{ "name": "Alex Morgan", "email": "alex@example.com" }
+```
+
+Partial update — `name` (1–100 chars, trimmed, unique) and/or `email` (valid, lowercased, unique); at least one field is required. `200` — the updated user. Reissues the access cookie when the email changes so the JWT payload stays in sync. `409` if the new name or email collides with another account.
+
+### POST /auth/change-password
+`generalLimiter` · `authMiddleware`.
+
+```json
+{ "currentPassword": "secret123", "newPassword": "newsecret456" }
+```
+
+Verifies `currentPassword` (401 if incorrect; rejects reuse of the current password with 400), hashes the new password, **revokes the session** (clears the stored refresh-token hash and both auth cookies) so the client must sign in again. `200` on success.
+
 ## Workspaces
 
 All workspace routes require `authMiddleware` and `requireWorkspaceRole(...)`.
+
+> **`:workspaceId` accepts the workspace's UUID or its unique slug** (slugs are kebab-case, so the two are unambiguous). The middleware resolves a slug to the workspace id before checking membership, so every `/workspace/:workspaceId/...` route works with either form.
 
 ### GET /workspace
 `workspaceReadLimiter` · Authenticated.
@@ -99,7 +119,7 @@ Lists the caller's workspace memberships: array of `{ id, name, slug, role, join
 ### GET /workspace/:workspaceId
 `workspaceReadLimiter` · `member`.
 
-`200` — `{ id, name, slug, createdAt, memberCount }`. `404` if not found (or you're not a member).
+`200` — `{ id, name, slug, createdAt, memberCount, role }`. `404` if not found (or you're not a member).
 
 ### PUT /workspace/:workspaceId
 `workspaceWriteLimiter` · `admin` (owner or admin).

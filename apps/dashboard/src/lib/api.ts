@@ -18,7 +18,12 @@ export const SESSION_EXPIRED_EVENT = "nimbus:session-expired";
  * Endpoints that surface auth failures as part of their normal contract. A 401
  * from these must never trigger an automatic refresh-and-retry.
  */
-const NO_REFRESH_PATHS = ["/auth/login", "/auth/register", "/auth/refresh"];
+const NO_REFRESH_PATHS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/change-password",
+];
 
 export class ApiError extends Error {
   readonly status: number;

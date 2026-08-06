@@ -8,7 +8,7 @@ import { Footer } from "../../components/landing/footer";
 import { ClosingCta } from "../../components/landing/closing-cta";
 import { Spotlight } from "../../components/landing/spotlight";
 import { PageHero } from "../../components/pages/page-hero";
-import { siteConfig } from "../../lib/site";
+import { siteConfig, registerUrl } from "../../lib/site";
 
 export const metadata: Metadata = {
   title: "Contact — Nimbus Realtime Kanban Board",
@@ -75,7 +75,7 @@ export default function ContactPage() {
               <p className="mt-10 text-center text-sm text-ink-muted">
                 Prefer to browse instead? Start with the{" "}
                 <a
-                  href="/get-started"
+                  href={registerUrl}
                   className="font-medium text-primary underline-offset-4 hover:underline"
                 >
                   quick start guide
