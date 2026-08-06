@@ -17,10 +17,14 @@ export default defineConfig({
     port: 3003,
     strictPort: true,
     proxy: {
-      // Dev proxy to the API server (apps/api, port 4000). The API routes are
-      // mounted at the root (`/auth`, `/workspace`), not under `/api`.
-      "/auth": "http://localhost:4000",
-      "/workspace": "http://localhost:4000",
+      // Dev proxy to the API server (apps/api, port 4000). API calls are
+      // namespaced under `/api` (see src/lib/api.ts) so they don't collide with
+      // SPA routes like `/auth/login`. The API mounts its routes at the root,
+      // so strip the `/api` prefix before forwarding.
+      "/api": {
+        target: "http://localhost:4000",
+        rewrite: (path) => path.replace(/^\/api/, ""),
+      },
     },
   },
   preview: {

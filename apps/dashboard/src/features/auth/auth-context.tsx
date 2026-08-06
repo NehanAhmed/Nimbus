@@ -1,0 +1,132 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import type { LoginInput, RegisterInput, UserResponse } from "@nimbus/types/types/auth.js";
+import { SESSION_EXPIRED_EVENT } from "../../lib/api";
+import { authQueryKeys } from "./queries/query-keys";
+import { useProfile } from "./queries/use-profile";
+import { useLogin } from "./queries/use-login";
+import { useRegister } from "./queries/use-register";
+import { useLogout } from "./queries/use-logout";
+
+export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+
+interface AuthContextValue {
+  /** The current user, or `null` while signed out. */
+  user: UserResponse | null;
+  status: AuthStatus;
+  isAuthenticated: boolean;
+  login: (input: LoginInput) => Promise<UserResponse>;
+  register: (input: RegisterInput) => Promise<UserResponse>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+/**
+ * Single source of truth for session state. The profile query is the session
+ * bootstrap; login/register seed it from their responses and logout clears it.
+ */
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const profileQuery = useProfile();
+  const loginMutation = useLogin();
+  const registerMutation = useRegister();
+  const logoutMutation = useLogout();
+
+  // Tracks whether a session has ever been seen so the "session expired" toast
+  // is reserved for mid-session invalidation, not the initial logged-out boot.
+  const hasHadSessionRef = useRef(false);
+
+  useEffect(() => {
+    if (profileQuery.data) {
+      hasHadSessionRef.current = true;
+    }
+  }, [profileQuery.data]);
+
+  /** Drops every non-auth cache (workspaces, ...) so a new session starts clean. */
+  const clearSessionCaches = useCallback(() => {
+    queryClient.removeQueries({
+      predicate: (query) => query.queryKey[0] !== "auth",
+    });
+  }, [queryClient]);
+
+  // A 401 whose refresh also failed means the session was revoked mid-flight
+  // (e.g. refresh-token reuse detection). Mark the profile signed-out so the
+  // route guards bounce to the login page.
+  useEffect(() => {
+    const onSessionExpired = () => {
+      if (!hasHadSessionRef.current) return;
+      toast.error("Your session has expired. Please sign in again.");
+      queryClient.setQueryData(authQueryKeys.profile, null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
+  }, [queryClient]);
+
+  const login = useCallback(
+    async (input: LoginInput) => {
+      clearSessionCaches();
+      const user = await loginMutation.mutateAsync(input);
+      hasHadSessionRef.current = true;
+      return user;
+    },
+    [loginMutation, clearSessionCaches],
+  );
+
+  const register = useCallback(
+    async (input: RegisterInput) => {
+      clearSessionCaches();
+      const user = await registerMutation.mutateAsync(input);
+      hasHadSessionRef.current = true;
+      return user;
+    },
+    [registerMutation, clearSessionCaches],
+  );
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutMutation.mutateAsync();
+    } finally {
+      clearSessionCaches();
+      queryClient.setQueryData(authQueryKeys.profile, null);
+      hasHadSessionRef.current = false;
+    }
+  }, [logoutMutation, clearSessionCaches, queryClient]);
+
+  const status: AuthStatus = profileQuery.isPending
+    ? "loading"
+    : profileQuery.data
+      ? "authenticated"
+      : "unauthenticated";
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user: profileQuery.data ?? null,
+      status,
+      isAuthenticated: status === "authenticated",
+      login,
+      register,
+      logout,
+    }),
+    [profileQuery.data, status, login, register, logout],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+}

@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { toast } from "sonner";
 import {
   BadgeCheck,
   Bell,
@@ -7,6 +10,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
+import { useAuth } from "../features/auth/auth-context";
 import {
   Avatar,
   AvatarFallback,
@@ -21,6 +25,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Spinner } from "@/components/ui/spinner";
 import {
   SidebarMenu,
   SidebarMenuButton,
@@ -41,6 +46,9 @@ export function NavUser({
   user: NavUserUser;
 }) {
   const { isMobile } = useSidebar();
+  const { logout } = useAuth();
+  const navigate = useNavigate();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const initials =
     user.initials ??
@@ -50,6 +58,20 @@ export function NavUser({
       .join("")
       .slice(0, 2)
       .toUpperCase();
+
+  async function handleLogout() {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await logout();
+      toast.success("You've been logged out.");
+      navigate("/auth/login", { replace: true });
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <SidebarMenu>
@@ -112,8 +134,8 @@ export function NavUser({
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <LogOut />
+            <DropdownMenuItem onSelect={handleLogout} disabled={isLoggingOut}>
+              {isLoggingOut ? <Spinner className="size-4" /> : <LogOut />}
               Log out
             </DropdownMenuItem>
           </DropdownMenuContent>

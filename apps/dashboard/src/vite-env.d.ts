@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Base URL of the Nimbus API. Empty string = same origin (dev proxy). */
+  /** Base URL of the Nimbus API. Defaults to `/api` (dev proxy to port 4000). */
   readonly VITE_API_URL?: string;
 }
 

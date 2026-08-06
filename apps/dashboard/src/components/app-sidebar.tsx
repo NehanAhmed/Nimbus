@@ -16,6 +16,7 @@ import { NavMain } from "./nav-main";
 import { NavProjects } from "./nav-projects";
 import { NavUser } from "./nav-user";
 import { TeamSwitcher } from "./team-switcher";
+import { useAuth } from "../features/auth/auth-context";
 import {
   Sidebar,
   SidebarContent,
@@ -24,13 +25,8 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 
-// Placeholder data. Wire this to the auth/workspaces API when available.
+// Placeholder data. Teams and boards wire to the workspaces API when available.
 const data = {
-  user: {
-    name: "Alex Morgan",
-    email: "alex@nimbus.app",
-    initials: "AM",
-  },
   teams: [
     {
       name: "Nimbus",
@@ -91,6 +87,8 @@ const data = {
 };
 
 export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
+  const { user } = useAuth();
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader>
@@ -100,9 +98,11 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
         <NavMain items={data.navMain} />
         <NavProjects projects={data.boards} />
       </SidebarContent>
-      <SidebarFooter>
-        <NavUser user={data.user} />
-      </SidebarFooter>
+      {user && (
+        <SidebarFooter>
+          <NavUser user={{ name: user.name, email: user.email }} />
+        </SidebarFooter>
+      )}
       <SidebarRail />
     </Sidebar>
   );

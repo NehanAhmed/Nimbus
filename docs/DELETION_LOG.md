@@ -1,5 +1,30 @@
 # Code Deletion Log
 
+## [2026-08-06] Dashboard — authentication system (spec `04-authetication-system.md`)
+
+Scope: `apps/dashboard`.
+
+### Placeholder Data Removed
+- `apps/dashboard/src/components/app-sidebar.tsx` — removed the hardcoded `data.user`
+  (Alex Morgan) placeholder; the sidebar now renders the authenticated user from
+  `useAuth()` (`NavUser` receives real `name`/`email`).
+- `apps/dashboard/src/lib/api.ts` — dropped the previous empty-string API base in favor
+  of `/api` (see Vite proxy change below).
+
+### Config Replaced
+- `apps/dashboard/vite.config.ts` — the `"/auth"` + `"/workspace"` dev proxy entries
+  (which collided with the new `/auth/login` and `/auth/register` SPA routes) were
+  replaced by a single `"/api"` entry with a `rewrite` that strips the `/api` prefix
+  before forwarding to the API on port 4000.
+
+### Impact
+- Files added: 13 (auth feature slice, guards, auth layout/pages, redirect helper,
+  updated router/providers/sidebar/nav-user)
+- Dependencies added (`apps/dashboard`): `framer-motion@11.18.2`, `sonner@^2.0.7`
+
+### Verification
+- `turbo lint`, `turbo check-types`, `turbo build` — all green (Node 20.20.2)
+
 ## [2026-08-06] Dashboard — moved shadcn sample sidebar composition out of `packages/ui`
 
 Scope: `packages/ui`, `apps/dashboard`.

@@ -1,11 +1,12 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend, client-side realtime consumption, search UI, and deploy items remain open.
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) is implemented in `apps/dashboard`. Kanban board UI, client-side realtime consumption, search UI, and deploy items remain open.
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
 - [x] Password hashing, session handling, protected routes
 - [x] Dedicated `POST /auth/refresh` with rotating refresh tokens (see [API.md](API.md))
+- [x] Frontend auth UI + session wiring (dashboard: `/auth/register`, `/auth/login`, route guards, single-flight 401→refresh retry, sidebar real user + logout — spec `04-authetication-system.md`)
 
 ## Day 3–4: Workspaces & Team Invites
 - [x] Create workspace, generate invite link
