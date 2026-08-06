@@ -1,5 +1,29 @@
 # Code Deletion Log
 
+## [2026-08-06] Dashboard — moved shadcn sample sidebar composition out of `packages/ui`
+
+Scope: `packages/ui`, `apps/dashboard`.
+
+### Dead Code Moved (shadcn dashboard-05 sample)
+- `packages/ui/src/components/app-sidebar.tsx` — deleted; rewritten app-specific at
+  `apps/dashboard/src/components/app-sidebar.tsx`
+- `packages/ui/src/components/nav-main.tsx` — deleted; dashboard-local (supports plain
+  router links + collapsible submenus)
+- `packages/ui/src/components/nav-projects.tsx` — deleted; dashboard-local ("Boards" group)
+- `packages/ui/src/components/nav-user.tsx` — deleted; dashboard-local (avatar fallback)
+- `packages/ui/src/components/team-switcher.tsx` — deleted; dashboard-local ("Workspaces")
+- Reason: these were generic shadcn sample files with demo data (`shadcn`/`m@example.com`,
+  Acme teams, `#` links). App composition belongs in the app, not the shared ui package.
+  Only the dashboard imported them (grep-verified). Generic primitives
+  (`components/ui/*`) stay in `packages/ui`.
+
+### Impact
+- Files deleted: 5 (ui package samples)
+- Files added: 5 (dashboard-local customized components) + updated `dashboard-layout.tsx`
+
+### Verification
+- `bun run check-types`, `bun run lint`, `bun run build` in `apps/dashboard` — all pass
+
 ## [2026-08-03] Refactor Session — dead code & unused dependencies (repo-wide)
 
 Scope: `apps/web`, `apps/api`, `packages/types`, `packages/ui`, `apps/docs`.

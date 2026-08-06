@@ -1,0 +1,17 @@
+/* Tailwind v4 entry point. The design system (tokens, theme, base layer)
+   lives in the shared `@nimbus/ui` package and is imported here so the
+   dashboard and the shared components render identically. */
+@import "@nimbus/ui/styles.css";
+
+/* Content scanning: the shared package's components and the dashboard's own
+   sources both contribute class names. */
+@source "../../../../packages/ui/src";
+@source "./";
+
+/* Match the web app's typography: Outfit for body/paragraph text, McLaren for
+   headings. This overrides the ui package's Arvo/Montserrat defaults — later
+   `@theme inline` declarations win when the stylesheet is compiled. */
+@theme inline {
+  --font-sans: "Outfit", system-ui, sans-serif;
+  --font-heading: "McLaren", system-ui, sans-serif;
+}
