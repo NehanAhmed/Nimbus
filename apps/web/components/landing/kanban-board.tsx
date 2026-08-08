@@ -16,7 +16,7 @@ function WindowChrome() {
           />
         ))}
       </div>
-      <span className="font-sans text-xs text-ink-muted">
+      <span className="font-montserrat text-xs text-ink-muted">
         Nimbus · Atlas workspace · Sprint 12
       </span>
     </div>
@@ -47,7 +47,7 @@ export function KanbanBoard({
             >
               <div className="mb-2.5 flex items-center gap-1.5">
                 <span className={cn("block size-2 rounded-full", column.dot)} />
-                <span className="font-sans text-xs font-semibold text-ink">
+                <span className="font-montserrat text-xs font-semibold text-ink">
                   {column.label}
                 </span>
                 <span className="ml-auto font-sans text-[11px] text-ink-faint">

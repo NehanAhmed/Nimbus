@@ -3,10 +3,8 @@ import { NavBar } from "../../components/landing/nav-bar";
 import { Footer } from "../../components/landing/footer";
 import { ClosingCta } from "../../components/landing/closing-cta";
 import { PageHero } from "../../components/pages/page-hero";
-import {
-  HowItWorksContent,
-  STEPS,
-} from "../../components/pages/how-it-works-content";
+import { HowItWorksContent } from "../../components/pages/how-it-works-content";
+import { STEPS } from "../../components/pages/how-it-works-data";
 
 export const metadata: Metadata = {
   title: "How Nimbus Works — Realtime Kanban in 4 Steps",

@@ -1,4 +1,9 @@
+"use client";
+
+import { motion, useReducedMotion } from "framer-motion";
+import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "./container";
+import { Wordmark } from "./wordmark";
 
 const LINK_GROUPS = [
   {
@@ -125,36 +130,77 @@ const EXTERNAL = [
     label: "GitHub",
     href: "https://github.com/NehanAhmed",
     icon: <GitHubIcon />,
+    hover: "hover:text-ink",
   },
-  { label: "Portfolio", href: "https://www.nehan.site", icon: <GlobeIcon /> },
+  {
+    label: "Portfolio",
+    href: "https://www.nehan.site",
+    icon: <GlobeIcon />,
+    hover: "hover:text-accent-teal",
+  },
   {
     label: "LinkedIn",
     href: "https://www.linkedin.com/in/nehanahmed",
     icon: <LinkedInIcon />,
+    hover: "hover:text-accent-sky",
   },
-  { label: "X", href: "https://x.com/Nehanahmed988", icon: <XIcon /> },
+  {
+    label: "X",
+    href: "https://x.com/Nehanahmed988",
+    icon: <XIcon />,
+    hover: "hover:text-ink",
+  },
   {
     label: "Instagram",
     href: "https://instagram.com/__nehanahmed",
     icon: <InstagramIcon />,
+    hover: "hover:text-accent-pink",
   },
   {
     label: "Facebook",
     href: "https://www.facebook.com/profile.php?id=61557055856757",
     icon: <FacebookIcon />,
+    hover: "hover:text-accent-sky",
   },
   {
     label: "Email",
     href: "mailto:nehanahmed2k23@gmail.com",
     icon: <MailIcon />,
+    hover: "hover:text-accent-orange",
   },
 ];
 
 export function Footer() {
+  const reduce = useReducedMotion();
+
   return (
-    <footer className="border-t border-hairline bg-canvas-soft">
+    <footer className="relative overflow-hidden border-t border-hairline bg-canvas-soft">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-12 left-[6%] hidden size-2 rounded-full bg-accent-sky/60 md:block"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute top-[42%] right-[5%] hidden size-1.5 rounded-full bg-accent-teal/60 md:block"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute bottom-[26%] left-[16%] hidden size-1.5 rounded-full bg-accent-pink/50 md:block"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute right-[10%] bottom-[16%] hidden size-2 rounded-full bg-accent-purple/50 md:block"
+      />
+
       <div className={`${container} pt-16 lg:pt-20`}>
-        <div className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4">
+        <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">
+          <Wordmark />
+          <p className="max-w-[40ch] text-sm leading-[1.6] text-ink-muted">
+            Kanban boards with realtime presence, built for teams that ship.
+          </p>
+        </div>
+
+        <div className="mt-12 grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:grid-cols-5">
           {LINK_GROUPS.map((group) => (
             <div key={group.title}>
               <p className="mb-4 font-sans text-xs font-semibold uppercase tracking-[0.06em] text-ink">
@@ -175,8 +221,11 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="mt-14 flex flex-col items-center justify-between gap-4 border-t border-hairline pt-6 lg:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        <div className="mt-14 flex flex-col items-center justify-between gap-6 border-t border-hairline pt-6 lg:flex-row">
+          <p className="font-sans text-[13px] text-ink-muted">
+            © 2026 Nimbus. All rights reserved.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             {EXTERNAL.map((link) => (
               <a
                 key={link.label}
@@ -184,23 +233,29 @@ export function Footer() {
                 target={link.href.startsWith("mailto:") ? undefined : "_blank"}
                 rel="noreferrer"
                 aria-label={link.label}
-                className="text-ink-muted transition-colors duration-150 hover:text-ink"
+                className={cn(
+                  "flex size-9 items-center justify-center rounded-full border border-hairline bg-card text-ink-muted transition-colors duration-200",
+                  link.hover
+                )}
               >
                 {link.icon}
               </a>
             ))}
           </div>
-          <p className="font-sans text-[13px] text-ink-muted">
-            © 2026 Nimbus. All rights reserved.
-          </p>
         </div>
 
-        <p
+        <motion.p
           aria-hidden
           className="mt-10 -mb-1 select-none text-center font-heading text-[clamp(3.5rem,19vw,15rem)] font-bold leading-none tracking-[-0.05em] text-ink/[0.05] lg:text-left"
+          animate={reduce ? undefined : { y: [0, -10, 0] }}
+          transition={
+            reduce
+              ? undefined
+              : { duration: 9, repeat: Infinity, ease: "easeInOut" }
+          }
         >
           Nimbus
-        </p>
+        </motion.p>
       </div>
     </footer>
   );

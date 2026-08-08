@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { McLaren, Outfit } from "next/font/google";
+import { McLaren, Montserrat, Outfit } from "next/font/google";
 import "./globals.css";
 import { siteConfig } from "../lib/site";
 
@@ -7,6 +7,11 @@ const mclaren = McLaren({
   subsets: ["latin"],
   variable: "--font-mclaren",
   weight: "400",
+});
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  variable: "--font-montserrat",
 });
 
 const outfit = Outfit({
@@ -95,7 +100,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${mclaren.variable} ${outfit.variable}`}
+        className={`${mclaren.variable} ${montserrat.variable} ${outfit.variable}`}
       >
         <script
           type="application/ld+json"
