@@ -4,9 +4,17 @@ import { Badge } from "@nimbus/ui/components/ui/badge";
 import { cn } from "@nimbus/ui/lib/utils";
 import { KANBAN } from "./data";
 import { container } from "./container";
+import { AccentDot } from "./accent-dot";
 import { Reveal } from "./reveal";
 
 const CAPTION = "text-[13px] text-ink-muted";
+
+const CARD_ACCENTS = [
+  { dot: "bg-accent-green", hover: "hover:border-accent-green/50" },
+  { dot: "bg-accent-purple", hover: "hover:border-accent-purple/50" },
+  { dot: "bg-accent-orange", hover: "hover:border-accent-orange/50" },
+  { dot: "bg-accent-teal", hover: "hover:border-accent-teal/50" },
+] as const;
 
 function MiniBoard() {
   return (
@@ -60,9 +68,21 @@ export function FeatureGrid() {
             delay={0}
             className="md:col-span-2 lg:col-span-2 lg:row-span-2"
           >
-            <div className="flex h-full flex-col gap-6 rounded-lg border border-hairline bg-card p-7 transition-shadow duration-300 hover:shadow-soft">
+            <div
+              className={cn(
+                "relative flex h-full flex-col gap-6 overflow-hidden rounded-lg border border-hairline bg-card p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                CARD_ACCENTS[0].hover
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 h-1",
+                  CARD_ACCENTS[0].dot
+                )}
+              />
               <div className="flex items-center gap-2">
-                <span className="flex h-2 w-2 rounded-full bg-accent-green" />
+                <AccentDot className={CARD_ACCENTS[0].dot} delay={0} />
                 <span className="font-sans text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
                   Live board
                 </span>
@@ -87,7 +107,20 @@ export function FeatureGrid() {
           </Reveal>
 
           <Reveal delay={0.07}>
-            <div className="flex h-full flex-col gap-6 rounded-lg border border-hairline bg-card p-7 transition-shadow duration-300 hover:shadow-soft">
+            <div
+              className={cn(
+                "relative flex h-full flex-col gap-6 overflow-hidden rounded-lg border border-hairline bg-card p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                CARD_ACCENTS[1].hover
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 h-1",
+                  CARD_ACCENTS[1].dot
+                )}
+              />
+              <AccentDot className={CARD_ACCENTS[1].dot} delay={0.3} />
               <h3 className="font-heading text-[22px] font-bold leading-[1.27] tracking-[-0.011em] text-ink">
                 Workspaces &amp; roles
               </h3>
@@ -102,7 +135,20 @@ export function FeatureGrid() {
           </Reveal>
 
           <Reveal delay={0.14}>
-            <div className="flex h-full flex-col gap-6 rounded-lg border border-hairline bg-card p-7 transition-shadow duration-300 hover:shadow-soft">
+            <div
+              className={cn(
+                "relative flex h-full flex-col gap-6 overflow-hidden rounded-lg border border-hairline bg-card p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                CARD_ACCENTS[2].hover
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 h-1",
+                  CARD_ACCENTS[2].dot
+                )}
+              />
+              <AccentDot className={CARD_ACCENTS[2].dot} delay={0.6} />
               <h3 className="font-heading text-[22px] font-bold leading-[1.27] tracking-[-0.011em] text-ink">
                 Issue tracking &amp; search
               </h3>
@@ -120,7 +166,20 @@ export function FeatureGrid() {
             delay={0.21}
             className="md:col-span-2 lg:col-span-2"
           >
-            <div className="flex h-full flex-col gap-6 rounded-lg border border-hairline bg-card p-7 transition-shadow duration-300 hover:shadow-soft md:flex-row md:items-center md:justify-between">
+            <div
+              className={cn(
+                "relative flex h-full flex-col gap-6 overflow-hidden rounded-lg border border-hairline bg-card p-7 transition-[border-color,box-shadow] duration-300 hover:shadow-soft md:flex-row md:items-center md:justify-between",
+                CARD_ACCENTS[3].hover
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 top-0 h-1",
+                  CARD_ACCENTS[3].dot
+                )}
+              />
+              <AccentDot className={CARD_ACCENTS[3].dot} delay={0.9} />
               <div className="max-w-[46ch]">
                 <h3 className="font-heading text-[22px] font-bold leading-[1.27] tracking-[-0.011em] text-ink">
                   Auth &amp; access control

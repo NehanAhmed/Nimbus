@@ -9,8 +9,7 @@ import {
   CollapsibleTrigger,
 } from "@nimbus/ui/components/ui/collapsible";
 import type { FaqItem as FaqItemData } from "./faq-data";
-
-const EASE = [0.16, 1, 0.3, 1] as const;
+import { EASE } from "./motion";
 
 export function FaqItem({
   item,

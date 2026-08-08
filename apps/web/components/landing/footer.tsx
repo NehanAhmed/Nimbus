@@ -247,7 +247,17 @@ export function Footer() {
         <motion.p
           aria-hidden
           className="mt-10 -mb-1 select-none text-center font-heading text-[clamp(3.5rem,19vw,15rem)] font-bold leading-none tracking-[-0.05em] text-ink/[0.05] lg:text-left"
-          animate={reduce ? undefined : { y: [0, -10, 0] }}
+          animate={
+            reduce
+              ? undefined
+              : {
+                  transform: [
+                    "translateY(0px)",
+                    "translateY(-10px)",
+                    "translateY(0px)",
+                  ],
+                }
+          }
           transition={
             reduce
               ? undefined

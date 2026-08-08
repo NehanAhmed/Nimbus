@@ -19,7 +19,17 @@ export function Float({
   return (
     <motion.div
       className={className}
-      animate={reduce ? undefined : { y: [0, -distance, 0] }}
+      animate={
+        reduce
+          ? undefined
+          : {
+              transform: [
+                "translateY(0px)",
+                `translateY(${-distance}px)`,
+                "translateY(0px)",
+              ],
+            }
+      }
       transition={{ repeat: Infinity, duration, delay, ease: "easeInOut" }}
       whileHover={
         reduce

@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Badge } from "@nimbus/ui/components/ui/badge";
 import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "./container";
+import { EASE } from "./motion";
 import { Reveal } from "./reveal";
 
 const STEPS = [
@@ -53,7 +54,7 @@ export function HowItWorks() {
             initial={reduce ? false : { scaleY: 0 }}
             whileInView={reduce ? undefined : { scaleY: 1 }}
             viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.8, ease: EASE }}
           />
           <motion.div
             aria-hidden
@@ -61,7 +62,7 @@ export function HowItWorks() {
             initial={reduce ? false : { scaleX: 0 }}
             whileInView={reduce ? undefined : { scaleX: 1 }}
             viewport={{ once: true, amount: 0.4 }}
-            transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.8, ease: EASE }}
           />
 
           {!reduce && (

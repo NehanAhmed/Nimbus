@@ -1,9 +1,30 @@
 import { Badge } from "@nimbus/ui/components/ui/badge";
+import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "../landing/container";
+import { AccentDot } from "../landing/accent-dot";
 import { Reveal } from "../landing/reveal";
+import { FaqItem } from "../landing/faq-item";
 import type { Comparison } from "./comparison-data";
 
 const EYEBROW = "font-sans text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted";
+
+const ACCENTS = [
+  { dot: "bg-accent-sky", hover: "hover:border-accent-sky/50" },
+  { dot: "bg-accent-purple", hover: "hover:border-accent-purple/50" },
+  { dot: "bg-accent-pink", hover: "hover:border-accent-pink/50" },
+  { dot: "bg-accent-orange", hover: "hover:border-accent-orange/50" },
+  { dot: "bg-accent-teal", hover: "hover:border-accent-teal/50" },
+  { dot: "bg-accent-green", hover: "hover:border-accent-green/50" },
+] as const;
+
+const FAQ_ACCENTS = [
+  { accent: "bg-accent-sky", chipBg: "bg-accent-sky/25" },
+  { accent: "bg-accent-purple", chipBg: "bg-accent-purple/25" },
+  { accent: "bg-accent-pink", chipBg: "bg-accent-pink/25" },
+  { accent: "bg-accent-orange", chipBg: "bg-accent-orange/25" },
+  { accent: "bg-accent-teal", chipBg: "bg-accent-teal/25" },
+  { accent: "bg-accent-green", chipBg: "bg-accent-green/25" },
+];
 
 export function ComparisonContent({ comparison }: { comparison: Comparison }) {
   const { competitor, rows, nimbusPricing, competitorPricing, nimbusFor, competitorFor, faq } =
@@ -93,7 +114,13 @@ export function ComparisonContent({ comparison }: { comparison: Comparison }) {
 
           <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-2">
             <Reveal>
-              <div className="flex h-full flex-col rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft">
+              <div
+                className={cn(
+                  "flex h-full flex-col rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                  ACCENTS[0].hover
+                )}
+              >
+                <AccentDot className={ACCENTS[0].dot} delay={0} />
                 <p className={EYEBROW}>Nimbus</p>
                 {nimbusPricing.map((tier) => (
                   <div key={tier.name} className="mt-4">
@@ -106,7 +133,13 @@ export function ComparisonContent({ comparison }: { comparison: Comparison }) {
               </div>
             </Reveal>
             <Reveal delay={0.08}>
-              <div className="flex h-full flex-col rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft">
+              <div
+                className={cn(
+                  "flex h-full flex-col rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                  ACCENTS[1].hover
+                )}
+              >
+                <AccentDot className={ACCENTS[1].dot} delay={0.3} />
                 <p className={EYEBROW}>{competitor}</p>
                 <div className="mt-4 flex flex-col gap-4">
                   {competitorPricing.map((tier) => (
@@ -137,7 +170,16 @@ export function ComparisonContent({ comparison }: { comparison: Comparison }) {
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             {nimbusFor.map((item, index) => (
               <Reveal key={item.title} delay={Math.min(index * 0.05, 0.3)}>
-                <div className="flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft">
+                <div
+                  className={cn(
+                    "flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                    ACCENTS[index % ACCENTS.length]!.hover
+                  )}
+                >
+                  <AccentDot
+                    className={ACCENTS[index % ACCENTS.length]!.dot}
+                    delay={index * 0.3}
+                  />
                   <h3 className="font-heading text-[18px] font-bold leading-[1.3] tracking-[-0.011em] text-ink">
                     {item.title}
                   </h3>
@@ -159,7 +201,16 @@ export function ComparisonContent({ comparison }: { comparison: Comparison }) {
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-3">
             {competitorFor.map((item, index) => (
               <Reveal key={item.title} delay={Math.min(index * 0.05, 0.3)}>
-                <div className="flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft">
+                <div
+                  className={cn(
+                    "flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                    ACCENTS[index % ACCENTS.length]!.hover
+                  )}
+                >
+                  <AccentDot
+                    className={ACCENTS[index % ACCENTS.length]!.dot}
+                    delay={index * 0.3}
+                  />
                   <h3 className="font-heading text-[18px] font-bold leading-[1.3] tracking-[-0.011em] text-ink">
                     {item.title}
                   </h3>
@@ -177,12 +228,17 @@ export function ComparisonContent({ comparison }: { comparison: Comparison }) {
             <h2 className="font-heading text-[clamp(1.875rem,3.5vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.025em] text-ink">
               Frequently asked questions
             </h2>
-            <div className="mt-10 flex flex-col gap-8">
-              {faq.map((item) => (
-                <div key={item.q}>
-                  <h3 className="font-sans text-[17px] font-semibold text-ink">{item.q}</h3>
-                  <p className="mt-2 text-[15px] leading-[1.6] text-ink-muted">{item.a}</p>
-                </div>
+            <div className="mt-10 flex flex-col gap-4">
+              {faq.map((item, index) => (
+                <FaqItem
+                  key={item.q}
+                  index={index}
+                  item={{
+                    ...item,
+                    ...FAQ_ACCENTS[index % FAQ_ACCENTS.length]!,
+                  }}
+                  defaultOpen={index === 0}
+                />
               ))}
             </div>
           </Reveal>

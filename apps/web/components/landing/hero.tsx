@@ -7,11 +7,10 @@ import { container } from "./container";
 import { ProductWindow } from "./product-window";
 import { Avatar } from "./avatar";
 import { Float } from "./float";
+import { EASE } from "./motion";
 import { registerUrl } from "../../lib/site";
 
 const GITHUB_URL = "https://github.com/NehanAhmed/Nimbus";
-
-const EASE = [0.16, 1, 0.3, 1] as const;
 
 export function Hero() {
   const reduce = useReducedMotion();

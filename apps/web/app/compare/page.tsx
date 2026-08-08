@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { cn } from "@nimbus/ui/lib/utils";
 import { NavBar } from "../../components/landing/nav-bar";
 import { Footer } from "../../components/landing/footer";
 import { ClosingCta } from "../../components/landing/closing-cta";
 import { PageHero } from "../../components/pages/page-hero";
 import { container } from "../../components/landing/container";
 import { Reveal } from "../../components/landing/reveal";
+import { AccentDot } from "../../components/landing/accent-dot";
 import { COMPARISONS } from "../../components/pages/comparison-data";
 import { siteConfig } from "../../lib/site";
 
@@ -33,6 +35,15 @@ const itemListJsonLd = {
   })),
 };
 
+const ACCENTS = [
+  { dot: "bg-accent-sky", hover: "hover:border-accent-sky/50" },
+  { dot: "bg-accent-purple", hover: "hover:border-accent-purple/50" },
+  { dot: "bg-accent-pink", hover: "hover:border-accent-pink/50" },
+  { dot: "bg-accent-orange", hover: "hover:border-accent-orange/50" },
+  { dot: "bg-accent-teal", hover: "hover:border-accent-teal/50" },
+  { dot: "bg-accent-green", hover: "hover:border-accent-green/50" },
+] as const;
+
 export default function ComparePage() {
   return (
     <div className="min-h-screen bg-background">
@@ -58,8 +69,15 @@ export default function ComparePage() {
                 >
                   <a
                     href={`/compare/${comparison.slug}`}
-                    className="flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft"
+                    className={cn(
+                      "flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                      ACCENTS[index % ACCENTS.length]!.hover
+                    )}
                   >
+                    <AccentDot
+                      className={ACCENTS[index % ACCENTS.length]!.dot}
+                      delay={index * 0.3}
+                    />
                     <h2 className="font-heading text-[18px] font-bold leading-[1.3] tracking-[-0.011em] text-ink">
                       Nimbus vs {comparison.competitor}
                     </h2>

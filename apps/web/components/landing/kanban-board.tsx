@@ -79,7 +79,13 @@ export function KanbanBoard({
                         animate={
                           reduce
                             ? undefined
-                            : { x: [0, 88, 0], y: [0, -6, 0] }
+                            : {
+                                transform: [
+                                  "translate(0px, 0px)",
+                                  "translate(88px, -6px)",
+                                  "translate(0px, 0px)",
+                                ],
+                              }
                         }
                         transition={
                           reduce

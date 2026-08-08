@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Badge } from "@nimbus/ui/components/ui/badge";
 import { Button } from "@nimbus/ui/components/ui/button";
+import { cn } from "@nimbus/ui/lib/utils";
 import { container } from "../../components/landing/container";
 import { Reveal } from "../../components/landing/reveal";
 import { NavBar } from "../../components/landing/nav-bar";
 import { Footer } from "../../components/landing/footer";
 import { ClosingCta } from "../../components/landing/closing-cta";
 import { Spotlight } from "../../components/landing/spotlight";
+import { AccentDot } from "../../components/landing/accent-dot";
 import { PageHero } from "../../components/pages/page-hero";
 import { siteConfig, registerUrl } from "../../lib/site";
 
@@ -40,6 +42,15 @@ const CHANNELS = [
   },
 ];
 
+const ACCENTS = [
+  { dot: "bg-accent-sky", hover: "hover:border-accent-sky/50" },
+  { dot: "bg-accent-purple", hover: "hover:border-accent-purple/50" },
+  { dot: "bg-accent-pink", hover: "hover:border-accent-pink/50" },
+  { dot: "bg-accent-orange", hover: "hover:border-accent-orange/50" },
+  { dot: "bg-accent-teal", hover: "hover:border-accent-teal/50" },
+  { dot: "bg-accent-green", hover: "hover:border-accent-green/50" },
+] as const;
+
 export default function ContactPage() {
   return (
     <div className="min-h-screen bg-background">
@@ -56,7 +67,16 @@ export default function ContactPage() {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {CHANNELS.map((channel, index) => (
                 <Reveal key={channel.title} delay={Math.min(index * 0.06, 0.24)}>
-                  <div className="flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-shadow duration-300 hover:shadow-soft">
+                  <div
+                    className={cn(
+                      "flex h-full flex-col gap-3 rounded-lg border border-hairline bg-card p-6 transition-[border-color,box-shadow] duration-300 hover:shadow-soft",
+                      ACCENTS[index % ACCENTS.length]!.hover
+                    )}
+                  >
+                    <AccentDot
+                      className={ACCENTS[index % ACCENTS.length]!.dot}
+                      delay={index * 0.3}
+                    />
                     <Badge>{channel.title}</Badge>
                     <p className="text-[15px] leading-[1.6] text-ink-muted">
                       {channel.body}
