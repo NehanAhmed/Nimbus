@@ -14,11 +14,12 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Link, Outlet } from "react-router";
+import { RealtimeGuard } from "../../features/realtime/realtime-guard";
 
 export function DashboardLayout() {
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar variant="inset" collapsible="icon" />
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <div className="flex items-center gap-2 px-4">
@@ -43,7 +44,9 @@ export function DashboardLayout() {
           </div>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-          <Outlet />
+          <RealtimeGuard>
+            <Outlet />
+          </RealtimeGuard>
         </div>
       </SidebarInset>
     </SidebarProvider>

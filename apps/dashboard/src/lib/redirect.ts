@@ -21,7 +21,11 @@ export function resolvePostAuthPath(
   location: Location,
   redirectParam: string | null,
 ): string {
-  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
-  if (from) return from;
+  const from = (location.state as { from?: Location } | null)?.from;
+  if (from?.pathname) {
+    // Keep the search string so invite links (`/join?inviteId=…&token=…`)
+    // survive the sign-in round-trip.
+    return from.pathname + (from.search ?? "");
+  }
   return safeRedirect(redirectParam) ?? "/";
 }

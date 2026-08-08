@@ -59,7 +59,13 @@ export class ApiError extends Error {
 /** Single in-flight refresh so concurrent 401s share one rotation request. */
 let refreshInFlight: Promise<boolean> | null = null;
 
-function refreshSession(): Promise<boolean> {
+/**
+ * Attempts to rotate the refresh token and obtain a fresh access token.
+ * Returns `true` on success, `false` on failure. Single-flight: concurrent
+ * callers share one in-flight request. Also used by the realtime client to
+ * re-auth after the server closes a socket with `1008 "Session expired"`.
+ */
+export function tryRefreshSession(): Promise<boolean> {
   if (!refreshInFlight) {
     refreshInFlight = fetch(`${API_BASE_URL}/auth/refresh`, {
       method: "POST",
@@ -97,7 +103,7 @@ async function apiFetchWithRetry<T>(
   const body: unknown = await response.json().catch(() => null);
 
   if (response.status === 401 && !isRetry && !NO_REFRESH_PATHS.includes(path)) {
-    const refreshed = await refreshSession();
+    const refreshed = await tryRefreshSession();
     if (refreshed) {
       return apiFetchWithRetry<T>(path, init, true);
     }

@@ -2,12 +2,10 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
-  BadgeCheck,
-  Bell,
   ChevronsUpDown,
-  CreditCard,
   LogOut,
-  Sparkles,
+  Plus,
+  User,
 } from "lucide-react";
 
 import { useAuth } from "../features/auth/auth-context";
@@ -113,24 +111,13 @@ export function NavUser({
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <Sparkles />
-                Upgrade to Pro
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => navigate("/profile")}>
-                <BadgeCheck />
+                <User />
                 Account
               </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CreditCard />
-                Billing
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bell />
-                Notifications
+              <DropdownMenuItem onSelect={() => navigate("/workspaces/new")}>
+                <Plus />
+                Create a workspace
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

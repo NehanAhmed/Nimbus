@@ -1,6 +1,5 @@
-import * as React from "react";
-import { useLocation, useNavigate } from "react-router";
-import { ChevronsUpDown, FolderKanban, Plus } from "lucide-react";
+import { useNavigate } from "react-router";
+import { ChevronsUpDown, FolderKanban, Plus, Settings2 } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -18,6 +17,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaces } from "../features/workspaces/queries/use-workspaces";
+import { useActiveWorkspace } from "../features/workspaces/queries/use-active-workspace";
 
 /**
  * Workspace switcher in the sidebar header. Pulls the current user's
@@ -27,16 +27,8 @@ import { useWorkspaces } from "../features/workspaces/queries/use-workspaces";
 export function TeamSwitcher() {
   const { isMobile } = useSidebar();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { data: workspaces, isPending } = useWorkspaces();
-
-  const activeWorkspace = React.useMemo(() => {
-    const slug = pathname.match(/^\/workspaces\/([^/]+)/)?.[1];
-    return (
-      workspaces?.find((workspace) => workspace.slug === slug) ??
-      workspaces?.[0]
-    );
-  }, [pathname, workspaces]);
+  const activeWorkspace = useActiveWorkspace();
 
   if (isPending) {
     return (
@@ -130,6 +122,25 @@ export function TeamSwitcher() {
                 New workspace
               </div>
             </DropdownMenuItem>
+            {activeWorkspace.role === "admin" ||
+            activeWorkspace.role === "owner" ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="gap-2 p-2"
+                  onClick={() =>
+                    navigate(`/workspaces/${activeWorkspace.slug}/settings`)
+                  }
+                >
+                  <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
+                    <Settings2 className="size-3.5 shrink-0" />
+                  </div>
+                  <div className="font-medium text-muted-foreground">
+                    Workspace settings
+                  </div>
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

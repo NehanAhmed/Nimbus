@@ -1,6 +1,6 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI, client-side realtime consumption, search UI, and deploy items remain open.
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI with drag-and-drop between columns (dnd-kit, optimistic with rollback), client-side realtime consumption (transport, cache sync, navigation guard, connection indicator), issue search/filter UI, and the per-issue activity feed are all implemented in `apps/dashboard`; only deploy items remain open.
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
@@ -20,31 +20,31 @@
 - [x] Labels and label assignment (label CRUD, `labelIds` on create/update, `labelId` filter, `labels` in responses)
 
 ## Day 7–8: Kanban Board UI
-- [ ] Board view grouped by status
-- [ ] Drag-and-drop between columns (dnd-kit)
-- [ ] Issue detail view/modal
+- [x] Board view grouped by status
+- [x] Drag-and-drop between columns (dnd-kit; status persists via `PATCH`, intra-column reorder is visual-only — no `position` column exists server-side)
+- [x] Issue detail view/modal
 
 ## Day 9–10: Realtime Sync
 - [x] WebSocket server setup (auth'd upgrade, heartbeat, subscription layer — see [API.md](API.md))
 - [x] Redis pub/sub for cross-instance broadcast (issue/label/member/workspace events)
-- [ ] Live updates across connected clients (needs the kanban board client)
+- [x] Live updates across connected clients (dashboard: shared socket with reconnect + backoff, session-expiry recovery, server-subscription sync from the workspace list, event→TanStack Query cache sync in `apps/dashboard/src/features/realtime/`, RealtimeGuard navigation, sidebar connection indicator)
 
 ## Day 11: Optimistic Updates
-- [ ] Instant UI updates on drag/edit
-- [ ] Rollback on failed request
+- [x] Instant UI updates on drag (cards move immediately; issue *edit* stays dialog-confirmed via `useUpdateIssue`)
+- [x] Rollback on failed request (cache snapshot restored + error toast)
 
 ## Day 12: Search
 - [x] Postgres full-text search on issue title/description (`search_vector` generated column + GIN index; manual migration)
-- [ ] Search bar with debounced query (frontend)
+- [x] Search bar with debounced query (frontend) — debounced search input plus priority/assignee/label filters on the board (`useDebounce`, filters serialized into `IssueFilters.search`)
 
 ## Day 13: Activity Log
 - [x] Track status changes, reassignments, edits (backend: `GET /workspace/:workspaceId/issues/:issueId/activity` + write-side logging for created/updated/status/assignee/labels)
-- [ ] Display activity feed per issue
+- [x] Display activity feed per issue (`ActivityFeed` on the issue detail page with per-action humanized sentences + relative timestamps)
 
 ## Day 14: Polish
-- [ ] Empty states, loading states, error handling
-- [ ] Responsive layout pass
-- [ ] Basic accessibility check
+- [x] Empty states, loading states, error handling (skeletons, `Empty` cards, destructive alerts with retry across board/issue/labels pages)
+- [x] Responsive layout pass (board grid `sm:2 / xl:4`, detail layout `lg:grid-cols-[1fr_20rem]`, wrapping header/filter rows)
+- [x] Basic accessibility check (aria-labels on icon-only controls, focus-visible rings, icon `aria-hidden`, reduced-motion respect via `useReducedMotion`)
 
 ## Day 15: Deploy & Test
 - [ ] Deploy frontend (Vercel), backend (Railway), DB (Neon)

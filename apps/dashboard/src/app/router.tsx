@@ -3,11 +3,15 @@ import { RequireAuth, PublicOnly } from "../components/auth/route-guards";
 import { DashboardLayout } from "../components/layout/dashboard-layout";
 import { LoginPage } from "../pages/auth/login-page";
 import { RegisterPage } from "../pages/auth/register-page";
-import { DashboardPage } from "../pages/dashboard/dashboard-page";
 import { ProfilePage } from "../pages/profile/profile-page";
+import { JoinPage } from "../pages/join/join-page";
 import { NewWorkspacePage } from "../pages/workspaces/new-workspace-page";
-import { WorkspaceDetailPage } from "../pages/workspaces/workspace-detail-page";
+import { LabelsPage } from "../pages/labels/labels-page";
+import { WorkspaceBoardPage } from "../pages/board/board-page";
+import { IssueDetailPage } from "../pages/issues/issue-detail-page";
+import { WorkspaceMembersPage } from "../pages/workspaces/workspace-members-page";
 import { WorkspaceSettingsPage } from "../pages/workspaces/workspace-settings-page";
+import { WorkspaceRedirect } from "../pages/workspaces/workspace-redirect";
 import { NotFoundPage } from "../pages/not-found-page";
 
 export const router = createBrowserRouter([
@@ -28,6 +32,14 @@ export const router = createBrowserRouter([
     ),
   },
   {
+    path: "/join",
+    element: (
+      <RequireAuth>
+        <JoinPage />
+      </RequireAuth>
+    ),
+  },
+  {
     path: "/",
     element: (
       <RequireAuth>
@@ -35,12 +47,24 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     children: [
-      { index: true, element: <DashboardPage /> },
+      { index: true, element: <WorkspaceRedirect /> },
       { path: "/profile", element: <ProfilePage /> },
       { path: "/workspaces/new", element: <NewWorkspacePage /> },
       {
         path: "/workspaces/:workspaceSlug",
-        element: <WorkspaceDetailPage />,
+        element: <WorkspaceBoardPage />,
+      },
+      {
+        path: "/workspaces/:workspaceSlug/issues/:issueId",
+        element: <IssueDetailPage />,
+      },
+      {
+        path: "/workspaces/:workspaceSlug/members",
+        element: <WorkspaceMembersPage />,
+      },
+      {
+        path: "/workspaces/:workspaceSlug/labels",
+        element: <LabelsPage />,
       },
       {
         path: "/workspaces/:workspaceSlug/settings",

@@ -25,6 +25,15 @@ export default defineConfig({
         target: "http://localhost:4000",
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
+      // Realtime WebSocket (workspace events). The client connects to
+      // `ws://<host>/ws` and the server reads the access-token cookie on the
+      // HTTP upgrade, so no auth headers are needed — just forward. The socket
+      // is same-origin in dev (via this proxy) and in production (same domain),
+      // which keeps the cookie attachable.
+      "/ws": {
+        target: "ws://localhost:4000",
+        ws: true,
+      },
     },
   },
   preview: {

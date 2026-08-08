@@ -1,5 +1,75 @@
 # Code Deletion Log
 
+## [2026-08-07] Dashboard — placeholder board page replaced by real kanban board
+
+Scope: `apps/dashboard`.
+
+### Dead Code Removed
+- `apps/dashboard/src/pages/workspaces/workspace-detail-page.tsx` — deleted. It only
+  rendered the workspace header plus a "Board coming soon" `Empty` card. The header
+  moved into the new board page and the placeholder was replaced by the real four-column
+  kanban board.
+
+### Files Added
+- `apps/dashboard/src/pages/board/board-page.tsx` — `WorkspaceBoardPage`, now mounted at
+  `/workspaces/:workspaceSlug` in `app/router.tsx`.
+- `apps/dashboard/src/lib/use-debounce.ts` — shared debounce hook for the board search.
+
+### Impact
+- `apps/dashboard/src/pages/board/issue-dialog.tsx` — gained an `initialStatus` prop so
+  per-column "Add issue" buttons can preselect the column's status when creating.
+
+### Verification
+- `bun run lint`, `bun run check-types` in `apps/dashboard` — both green.
+
+## [2026-08-07] Dashboard — join page no longer uses a React Query mutation
+
+Scope: `apps/dashboard`.
+
+### Reason
+The join page fired `POST /workspace/join` from a mount effect via a React
+Query mutation guarded by a ref. Under StrictMode the ref workaround leaves the
+mutation stuck in `pending` forever (TanStack Query #5341 / #8512): the guard
+skips the second `mutate`, but StrictMode destroys the observer the mutation
+state lives on, so the 409/404/etc. response never updates `status`.
+
+### Change
+- `apps/dashboard/src/pages/join/join-page.tsx` — rewritten to call
+  `joinWorkspace` directly in the effect with local `status`/`error` state
+  (the maintainer-recommended pattern for mount-time requests). Error/success
+  cards and the post-join redirect are unchanged.
+- `apps/dashboard/src/features/workspaces/queries/use-join-workspace.ts` —
+  deleted (no other consumers).
+
+### Verification
+- `bunx tsc --noEmit`, `bunx eslint . --max-warnings 0`, `bunx turbo build
+  --filter=dashboard` — all green
+
+## [2026-08-07] Dashboard — removed dashboard page, sidebar rework
+
+Scope: `apps/dashboard`.
+
+### Dead Code Removed
+- `apps/dashboard/src/pages/dashboard/dashboard-page.tsx` — deleted (with the
+  `pages/dashboard/` directory). The workspace-card landing page is gone; the index
+  route now redirects to the active workspace's board (`/workspaces/:slug`, or
+  `/workspaces/new` when the user has no workspaces).
+
+### Navigation Reworked
+- `apps/dashboard/src/components/app-sidebar.tsx` — removed the "Dashboard" nav item
+  and the workspace "Settings" nav item. The "Workspace" group is now Profile, Board,
+  Members.
+- `apps/dashboard/src/components/team-switcher.tsx` — added a "Workspace settings"
+  dropdown entry (admin/owner only) that links to `/workspaces/:slug/settings`.
+
+### Files Added
+- `apps/dashboard/src/pages/workspaces/workspace-redirect.tsx` — index-route redirect
+  (`WorkspaceRedirect`) replacing the dashboard page.
+
+### Verification
+- `bunx tsc --noEmit`, `bunx eslint . --max-warnings 0`, `bunx turbo build
+  --filter=dashboard` — all green (Node 24.14.1)
+
 ## [2026-08-06] Dashboard — authentication system (spec `04-authetication-system.md`)
 
 Scope: `apps/dashboard`.

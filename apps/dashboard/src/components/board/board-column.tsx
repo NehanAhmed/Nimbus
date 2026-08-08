@@ -1,0 +1,94 @@
+import { useDroppable } from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import type { IssueStatus } from "@nimbus/types/constants.js";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { PlusIcon } from "lucide-react";
+import type { IssueSummary } from "../../features/issues/api/issues-api";
+import { StatusBadge, statusLabel } from "../issues/status-badge";
+import { DraggableIssueCard } from "./draggable-issue-card";
+
+interface BoardColumnProps {
+  status: IssueStatus;
+  issueIds: string[];
+  issuesById: ReadonlyMap<string, IssueSummary>;
+  workspaceSlug: string;
+  memberNameById: Map<string, string>;
+  onAdd: () => void;
+}
+
+/**
+ * A kanban column: a droppable that also hosts a `SortableContext` of issue
+ * cards. Making the whole column droppable means empty columns (and the space
+ * between cards) still accept drops.
+ */
+export function BoardColumn({
+  status,
+  issueIds,
+  issuesById,
+  workspaceSlug,
+  memberNameById,
+  onAdd,
+}: BoardColumnProps) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: status,
+    data: { type: "column", status },
+  });
+
+  return (
+    <section
+      ref={setNodeRef}
+      aria-label={`${statusLabel(status)} column`}
+      className={cn(
+        "-m-1 flex min-w-0 flex-col gap-3 rounded-lg p-1 transition-colors",
+        isOver && "bg-canvas-soft ring-1 ring-primary/30",
+      )}
+    >
+      <div className="flex items-center justify-between px-1">
+        <StatusBadge status={status} />
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {issueIds.length}
+        </span>
+      </div>
+      <SortableContext items={issueIds} strategy={verticalListSortingStrategy}>
+        {issueIds.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-hairline px-4 py-8 text-center text-sm text-muted-foreground">
+            Nothing here yet.
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {issueIds.map((issueId) => {
+              const issue = issuesById.get(issueId);
+              if (!issue) return null;
+              return (
+                <li key={issueId}>
+                  <DraggableIssueCard
+                    issue={issue}
+                    workspaceSlug={workspaceSlug}
+                    assigneeName={
+                      issue.assigneeId
+                        ? memberNameById.get(issue.assigneeId)
+                        : undefined
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SortableContext>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="justify-start"
+        onClick={onAdd}
+      >
+        <PlusIcon className="size-4" aria-hidden="true" />
+        Add issue
+      </Button>
+    </section>
+  );
+}

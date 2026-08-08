@@ -10,6 +10,7 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_CONNECTIONS_PER_USER = 5;
 const MAX_WORKSPACES_PER_MESSAGE = 50;
 const MAX_MESSAGES_PER_WINDOW = 60;
+const MAX_CONTROL_MESSAGES_PER_WINDOW = 120;
 const MESSAGE_WINDOW_MS = 60_000;
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 
@@ -23,11 +24,19 @@ interface AuthenticatedSocket extends WebSocket {
   isAlive: boolean;
   messageWindowStart: number;
   messageCount: number;
+  controlWindowStart: number;
+  controlCount: number;
 }
 
 interface SubscribeMessage {
   type: "subscribe";
   workspaceIds: string[];
+}
+
+/** App-level liveness probe sent by clients; the server answers with a pong. */
+interface PingMessage {
+  type: "ping";
+  t: number;
 }
 
 const clients = new Map<string, Set<AuthenticatedSocket>>();
@@ -42,6 +51,39 @@ function isSubscribeMessage(value: unknown): value is SubscribeMessage {
     Array.isArray(candidate.workspaceIds) &&
     candidate.workspaceIds.every((id) => typeof id === "string")
   );
+}
+
+function isPingMessage(value: unknown): value is PingMessage {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return candidate.type === "ping" && typeof candidate.t === "number";
+}
+
+/**
+ * Counts a message against its window (control vs. data) and returns whether
+ * the socket has exceeded its per-window budget. Control frames get a separate,
+ * higher budget so liveness probes are never starved by (or starve) real
+ * traffic. Windows are reset lazily on the first message after they lapse.
+ */
+function trackAndIsRateLimited(
+  socket: AuthenticatedSocket,
+  isControl: boolean,
+): boolean {
+  const now = Date.now();
+  if (isControl) {
+    if (now - socket.controlWindowStart >= MESSAGE_WINDOW_MS) {
+      socket.controlWindowStart = now;
+      socket.controlCount = 0;
+    }
+    socket.controlCount += 1;
+    return socket.controlCount > MAX_CONTROL_MESSAGES_PER_WINDOW;
+  }
+  if (now - socket.messageWindowStart >= MESSAGE_WINDOW_MS) {
+    socket.messageWindowStart = now;
+    socket.messageCount = 0;
+  }
+  socket.messageCount += 1;
+  return socket.messageCount > MAX_MESSAGES_PER_WINDOW;
 }
 
 async function subscribeToWorkspaces(
@@ -152,6 +194,8 @@ export function initWebSocketServer(server: Server): WebSocketServer {
     socket.isAlive = true;
     socket.messageWindowStart = Date.now();
     socket.messageCount = 0;
+    socket.controlWindowStart = Date.now();
+    socket.controlCount = 0;
 
     const userSockets =
       clients.get(socket.userId) ?? new Set<AuthenticatedSocket>();
@@ -167,31 +211,42 @@ export function initWebSocketServer(server: Server): WebSocketServer {
     });
 
     socket.on("message", (raw) => {
-      // Re-validate the access token's expiry on every message so a socket
-      // opened just before expiry cannot outlive the access session.
+      // Re-validate the access token's expiry on every message (pings
+      // included) so a socket opened just before expiry cannot outlive the
+      // access session.
       if (Date.now() >= socket.accessTokenExpiresAt) {
         socket.close(1008, "Session expired");
         return;
       }
 
-      const now = Date.now();
-      if (now - socket.messageWindowStart >= MESSAGE_WINDOW_MS) {
-        socket.messageWindowStart = now;
-        socket.messageCount = 0;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw.toString());
+      } catch {
+        // Ignore malformed messages
+        return;
       }
-      socket.messageCount += 1;
-      if (socket.messageCount > MAX_MESSAGES_PER_WINDOW) {
+
+      // App-level liveness probe → answer so the client can detect a socket
+      // that stopped receiving frames (laptop sleep, network blackhole).
+      if (isPingMessage(parsed)) {
+        if (trackAndIsRateLimited(socket, true)) {
+          socket.close(1008, "Rate limit exceeded");
+          return;
+        }
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: "pong", t: parsed.t }));
+        }
+        return;
+      }
+
+      if (trackAndIsRateLimited(socket, false)) {
         socket.close(1008, "Rate limit exceeded");
         return;
       }
 
-      try {
-        const parsed = JSON.parse(raw.toString()) as unknown;
-        if (isSubscribeMessage(parsed)) {
-          void subscribeToWorkspaces(socket, parsed.workspaceIds);
-        }
-      } catch {
-        // Ignore malformed messages
+      if (isSubscribeMessage(parsed)) {
+        void subscribeToWorkspaces(socket, parsed.workspaceIds);
       }
     });
 

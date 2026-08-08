@@ -282,7 +282,7 @@ Deletes the label and its `issue_labels` rows (manual cascade, no transactions).
 
 ## Realtime events
 
-WebSocket endpoint: `ws://<api-host>/` (upgrade on the same HTTP server). The handshake authenticates via the `accessToken` httpOnly cookie and rejects requests whose `Origin` is not in `WEB_APP_ORIGIN` (CSWSH protection).
+WebSocket endpoint: `ws://<api-host>/` (upgrade on the same HTTP server; any path is accepted, the dashboard connects to `/ws`). The handshake authenticates via the `accessToken` httpOnly cookie and rejects requests whose `Origin` is not in `WEB_APP_ORIGIN` (CSWSH protection) — so the dashboard's origin (dev: `http://localhost:3003`, served through the Vite proxy) must be listed there for realtime to work.
 
 Client → server messages are control-only. Subscribe to workspaces:
 
