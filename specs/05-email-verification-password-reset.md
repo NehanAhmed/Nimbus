@@ -5,7 +5,7 @@ Add email verification and password reset to the existing JWT/cookie auth system
 # What you have to build
 
 - **Email verification**
-  - `register` creates the account **unverified** (`email_verified = false`), emails a one-time verification link via Resend, and sets the session cookies as before.
+  - `register` creates the account **unverified** (`email_verified = false`) and emails a one-time verification link via Resend. **No session is created: no auth cookies are set** — the client shows a check-your-inbox step and the user signs in after verifying.
   - `POST /auth/verify-email` consumes the one-time token, marks the account verified (`email_verified = true`, `email_verified_at`), and is idempotent (re-verifying succeeds).
   - `login` blocks unverified accounts: after the password check passes, return `403` with `details: { code: "EMAIL_NOT_VERIFIED" }` and set **no** cookies.
   - `POST /auth/resend-verification` reissues a link for an existing, unverified account. Always returns a uniform `200`.

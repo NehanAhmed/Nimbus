@@ -46,7 +46,7 @@ Email verification: accounts are created **unverified** and emailed a one-time l
 ```
 
 - `email`: valid email; `password`: 8–128 chars; `name`: 1–100 chars (trimmed, **unique**).
-- `201` — returns the user and sets both auth cookies, and emails a verification link. `emailVerified` is `false` on new accounts. The response is `400` (uniform, no details) if the email or name is taken — deliberately indistinguishable from a validation failure.
+- `201` — returns the user and emails a verification link. **No session is created: no auth cookies are set** — new accounts are unverified and must confirm their email before signing in. `emailVerified` is `false` on new accounts. The response is `400` (uniform, no details) if the email or name is taken — deliberately indistinguishable from a validation failure.
 
 ### POST /auth/login
 `authLimiter` · No auth required.

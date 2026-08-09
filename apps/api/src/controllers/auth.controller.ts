@@ -112,30 +112,18 @@ export async function register(req: Request, res: Response): Promise<Response> {
     return sendError(res, "Failed to create user", 500);
   }
 
-  const accessToken = signAccessToken({
-    userId: user.id,
-    email: user.email,
-  });
-
-  const newRefreshToken = signRefreshToken({
-    userId: user.id,
-  });
-
-  await db
-    .update(usersTable)
-    .set({ refreshTokenHash: hashRefreshToken(newRefreshToken) })
-    .where(eq(usersTable.id, user.id));
-
   // Issue a one-time verification token and email the link. A delivery failure
   // must not fail registration — the account exists and the user can resend.
+  //
+  // No session is created here: the account is unverified, so the user must
+  // confirm the email before signing in. Deliberately no auth cookies — the
+  // client should show a "check your inbox" step rather than enter the app.
   const verificationToken = await createAuthToken(
     user.id,
     "email_verification",
     EMAIL_VERIFICATION_TOKEN_TTL_MS,
   );
   await sendVerificationEmail(user.email, verificationToken);
-
-  setAuthCookies(res, accessToken, newRefreshToken);
 
   return sendSuccess(
     res,

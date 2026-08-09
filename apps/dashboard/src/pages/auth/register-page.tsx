@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { registerSchema } from "@nimbus/types/schemas/auth.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,7 +12,6 @@ import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
 import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
 import { ApiError } from "../../lib/api";
-import { resolvePostAuthPath } from "../../lib/redirect";
 
 interface FieldErrors {
   name?: string;
@@ -23,9 +22,6 @@ interface FieldErrors {
 
 export function RegisterPage() {
   const { register } = useAuth();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -64,18 +60,11 @@ export function RegisterPage() {
     setIsSubmitting(true);
 
     try {
+      // Registration never signs the user in: the account is unverified, no
+      // session is created, and the client must show the check-your-inbox
+      // step. The `register` call resolves with the created user either way.
       const user = await register(parsed.data);
-      if (user.emailVerified) {
-        toast.success("Account created. Welcome to Nimbus!");
-        navigate(resolvePostAuthPath(location, searchParams.get("redirect")), {
-          replace: true,
-        });
-      } else {
-        // New accounts are created unverified: the session is live, but login
-        // is gated until the email is confirmed. Show the check-your-inbox
-        // step instead of dropping them straight into the app.
-        setRegisteredEmail(user.email);
-      }
+      setRegisteredEmail(user.email);
     } catch (error) {
       handleRegisterError(error);
     } finally {
@@ -284,8 +273,7 @@ function VerifiedEmailPanel({ email }: { email: string }) {
       <p className="text-sm text-muted-foreground">
         We sent a verification link to{" "}
         <span className="font-medium text-ink">{email}</span>. Open it to finish
-        creating your account. You can keep working in the meantime, but
-        you&apos;ll need to verify your email before signing in again.
+        creating your account, then sign in.
       </p>
       {resent ? (
         <p className="text-sm text-muted-foreground">
