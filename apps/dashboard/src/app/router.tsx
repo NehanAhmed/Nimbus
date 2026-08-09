@@ -3,6 +3,9 @@ import { RequireAuth, PublicOnly } from "../components/auth/route-guards";
 import { DashboardLayout } from "../components/layout/dashboard-layout";
 import { LoginPage } from "../pages/auth/login-page";
 import { RegisterPage } from "../pages/auth/register-page";
+import { VerifyEmailPage } from "../pages/auth/verify-email-page";
+import { ForgotPasswordPage } from "../pages/auth/forgot-password-page";
+import { ResetPasswordPage } from "../pages/auth/reset-password-page";
 import { ProfilePage } from "../pages/profile/profile-page";
 import { JoinPage } from "../pages/join/join-page";
 import { NewWorkspacePage } from "../pages/workspaces/new-workspace-page";
@@ -30,6 +33,26 @@ export const router = createBrowserRouter([
         <RegisterPage />
       </PublicOnly>
     ),
+  },
+  {
+    // Public (not wrapped in PublicOnly): a freshly registered user is signed
+    // in but unverified — the guard would bounce them away from the link.
+    path: "/auth/verify-email",
+    element: <VerifyEmailPage />,
+  },
+  {
+    path: "/auth/forgot-password",
+    element: (
+      <PublicOnly>
+        <ForgotPasswordPage />
+      </PublicOnly>
+    ),
+  },
+  {
+    // Public (not wrapped in PublicOnly): reset links are valid in any auth
+    // state, and the API clears cookies on success regardless.
+    path: "/auth/reset-password",
+    element: <ResetPasswordPage />,
   },
   {
     path: "/join",

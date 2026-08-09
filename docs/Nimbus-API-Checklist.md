@@ -1,6 +1,6 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI with drag-and-drop between columns (dnd-kit, optimistic with rollback), client-side realtime consumption (transport, cache sync, navigation guard, connection indicator), issue search/filter UI, and the per-issue activity feed are all implemented in `apps/dashboard`; only deploy items remain open.
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI with drag-and-drop between columns (dnd-kit, optimistic with rollback), client-side realtime consumption (transport, cache sync, navigation guard, connection indicator), issue search/filter UI, and the per-issue activity feed are all implemented in `apps/dashboard`; only deploy items remain open. Email verification & password reset (Day 16, spec `05-email-verification-password-reset.md`) are implemented backend + dashboard.
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
@@ -50,3 +50,15 @@
 - [ ] Deploy frontend (Vercel), backend (Railway), DB (Neon)
 - [ ] End-to-end smoke test of core flows
 - [ ] Final bug pass
+
+## Day 16: Email Verification & Password Reset
+- [x] Email verification on register (one-time token, SHA-256 hashed at rest, 24h TTL in `auth_tokens`) + link via Resend (dev: console fallback)
+- [x] `POST /auth/verify-email` (consume token, mark verified, idempotent re-verify)
+- [x] Login gate: unverified → `403` + `details.code: "EMAIL_NOT_VERIFIED"`, no cookies
+- [x] `POST /auth/resend-verification` (existing + unverified only; uniform 200; 3/min)
+- [x] `POST /auth/forgot-password` (always 200; reset link only to verified accounts; 60m TTL; 3/min)
+- [x] `POST /auth/reset-password` (rejects password reuse, revokes sessions, consumes token)
+- [x] `PATCH /auth/profile` email change → un-verifies + re-emails verification link
+- [x] `change-password` purges outstanding password-reset tokens
+- [x] Existing accounts backfilled to verified in migration
+- [x] Frontend: `/auth/verify-email`, `/auth/forgot-password`, `/auth/reset-password` pages; login routes 403 into verify flow; register shows check-your-inbox; profile shows verification status + resend

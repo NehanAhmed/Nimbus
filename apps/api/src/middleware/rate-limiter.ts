@@ -57,6 +57,18 @@ export const workspaceWriteLimiter = rateLimit({
   },
 });
 
+export const emailLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many attempts. Try again later.",
+    error: "Too many attempts. Try again later.",
+  },
+});
+
 async function initRedis(): Promise<void> {
   if (!env.REDIS_URL) {
     // In-memory stores reset on restart and split per instance. That is only
@@ -80,6 +92,7 @@ async function initRedis(): Promise<void> {
     assignRedisStore(generalLimiter, store);
     assignRedisStore(workspaceReadLimiter, store);
     assignRedisStore(workspaceWriteLimiter, store);
+    assignRedisStore(emailLimiter, store);
   } catch (error) {
     if (env.NODE_ENV === "production") {
       throw error;

@@ -53,13 +53,10 @@ export const updateProfileSchema = z
       .optional(),
     email: emailSchema.optional(),
   })
-  .refine(
-    (value) => value.name !== undefined || value.email !== undefined,
-    {
-      message: "Provide at least one of name or email to update",
-      path: ["form"],
-    },
-  );
+  .refine((value) => value.name !== undefined || value.email !== undefined, {
+    message: "Provide at least one of name or email to update",
+    path: ["form"],
+  });
 
 export const changePasswordSchema = z.object({
   currentPassword: z
@@ -72,10 +69,37 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+// The one-time token is carried in the email link (`?token=…`). Bounded above
+// so a garbage/oversized token is rejected at the schema layer instead of
+// producing a needlessly expensive hash lookup.
+export const authTokenSchema = z
+  .string()
+  .min(1, "Token is required")
+  .max(512, "Token is invalid");
+
+export const verifyEmailSchema = z.object({
+  token: authTokenSchema,
+});
+
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+});
+
+export const resetPasswordSchema = z.object({
+  token: authTokenSchema,
+  newPassword: passwordSchema,
+});
+
+export const resendVerificationSchema = z.object({
+  email: emailSchema,
+});
+
 export const userResponseSchema = z.object({
   id: z.string().uuid(),
   email: z.string().email(),
   name: z.string(),
+  emailVerified: z.boolean(),
+  emailVerifiedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

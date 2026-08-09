@@ -1,24 +1,41 @@
 import type { Request, Response } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   registerSchema,
   loginSchema,
   updateProfileSchema,
   changePasswordSchema,
+  verifyEmailSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  resendVerificationSchema,
 } from "@nimbus/types/schemas/auth.js";
 import type { UserResponse } from "@nimbus/types/types/auth.js";
+import {
+  EMAIL_VERIFICATION_TOKEN_TTL_MS,
+  PASSWORD_RESET_TOKEN_TTL_MS,
+} from "@nimbus/types/constants.js";
 import { db } from "../db/index.js";
-import { usersTable } from "../db/schema.js";
+import { usersTable, authTokens } from "../db/schema.js";
 import { hashPassword, comparePassword } from "../utils/password.js";
 import {
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
+  hashRefreshToken,
 } from "../utils/jwt.js";
-import { setAuthCookies, setAccessCookie, clearAuthCookies } from "../utils/cookies.js";
+import {
+  setAuthCookies,
+  setAccessCookie,
+  clearAuthCookies,
+} from "../utils/cookies.js";
 import { sendSuccess, sendError } from "../helpers/api.helper.js";
 import { isUniqueViolation } from "../helpers/db.js";
-import { hashRefreshToken } from "../utils/jwt.js";
+import { createAuthToken, consumeAuthToken } from "../utils/tokens.js";
+import {
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+} from "../services/email.service.js";
 
 // Compare against this placeholder hash when the email does not exist so the
 // response time does not reveal whether an account is registered. Must use
@@ -27,11 +44,17 @@ import { hashRefreshToken } from "../utils/jwt.js";
 const DUMMY_PASSWORD_HASH =
   "$2b$12$7FDPJwQ2VqblOdaA5lyzkeUc88t/hyVQtIhv.AOelwDKuLgmxT3Oe";
 
+// Machine-readable code the dashboard uses to route unverified logins into the
+// verification/resend flow. The `details.code` is surfaced by ApiError.details.
+const EMAIL_NOT_VERIFIED_CODE = "EMAIL_NOT_VERIFIED";
+
 function toResponse(user: typeof usersTable.$inferSelect): UserResponse {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
+    emailVerified: user.emailVerified,
+    emailVerifiedAt: user.emailVerifiedAt,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -103,6 +126,15 @@ export async function register(req: Request, res: Response): Promise<Response> {
     .set({ refreshTokenHash: hashRefreshToken(newRefreshToken) })
     .where(eq(usersTable.id, user.id));
 
+  // Issue a one-time verification token and email the link. A delivery failure
+  // must not fail registration — the account exists and the user can resend.
+  const verificationToken = await createAuthToken(
+    user.id,
+    "email_verification",
+    EMAIL_VERIFICATION_TOKEN_TTL_MS,
+  );
+  await sendVerificationEmail(user.email, verificationToken);
+
   setAuthCookies(res, accessToken, newRefreshToken);
 
   return sendSuccess(
@@ -140,6 +172,15 @@ export async function login(req: Request, res: Response): Promise<Response> {
     return sendError(res, "Invalid email or password", 401);
   }
 
+  // Block unverified accounts before any token is issued. The structured 403
+  // lets the client route into the verification/resend flow instead of a dead
+  // end. No cookies are set on this path.
+  if (!user.emailVerified) {
+    return sendError(res, "Please verify your email before signing in", 403, {
+      code: EMAIL_NOT_VERIFIED_CODE,
+    });
+  }
+
   const accessToken = signAccessToken({
     userId: user.id,
     email: user.email,
@@ -156,6 +197,212 @@ export async function login(req: Request, res: Response): Promise<Response> {
   setAuthCookies(res, accessToken, refreshToken);
 
   return sendSuccess(res, toResponse(user), "Logged in successfully");
+}
+
+export async function verifyEmail(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const parsed = verifyEmailSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  const { token } = parsed.data;
+  const entry = await consumeAuthToken("email_verification", token);
+
+  // Unknown, expired, and already-consumed tokens all collapse into one
+  // uniform error so the endpoint leaks nothing about which case occurred.
+  if (!entry) {
+    return sendError(
+      res,
+      "This verification link is invalid or has expired",
+      400,
+    );
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, entry.userId));
+
+  if (!user) {
+    return sendError(
+      res,
+      "This verification link is invalid or has expired",
+      400,
+    );
+  }
+
+  // The token row is intentionally NOT deleted: the endpoint is idempotent, so
+  // re-clicking a verification link (client prefetches, StrictMode double
+  // calls, stale tabs) must succeed. A spent verification token is harmless —
+  // it can only ever mark an already-verified account as verified — and is
+  // invalidated by expiry (24h) or a resend (which deletes outstanding rows).
+  // Password-reset tokens, by contrast, are strict one-time use (see
+  // reset-password).
+  await db
+    .update(usersTable)
+    .set({ emailVerified: true, emailVerifiedAt: new Date() })
+    .where(eq(usersTable.id, entry.userId));
+
+  const [verified] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, entry.userId));
+
+  return sendSuccess(
+    res,
+    verified ? toResponse(verified) : undefined,
+    "Email verified successfully",
+  );
+}
+
+export async function forgotPassword(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  // Always respond with the same success message regardless of whether the
+  // account exists, is verified, or nothing happened — the endpoint must not
+  // reveal whether an email is registered.
+  const [user] = await db
+    .select({
+      id: usersTable.id,
+      email: usersTable.email,
+      emailVerified: usersTable.emailVerified,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.email, parsed.data.email));
+
+  // Only send to verified accounts: a password reset link would let an
+  // attacker who registered with someone else's email take over the account
+  // before the real owner verifies it.
+  if (user && user.emailVerified) {
+    const resetToken = await createAuthToken(
+      user.id,
+      "password_reset",
+      PASSWORD_RESET_TOKEN_TTL_MS,
+    );
+    await sendPasswordResetEmail(user.email, resetToken);
+  }
+
+  return sendSuccess(
+    res,
+    undefined,
+    "If an account exists for that email, we've sent a password reset link",
+  );
+}
+
+export async function resetPassword(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  const { token, newPassword } = parsed.data;
+  const entry = await consumeAuthToken("password_reset", token);
+
+  if (!entry) {
+    return sendError(res, "This reset link is invalid or has expired", 400);
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, entry.userId));
+
+  if (!user) {
+    return sendError(res, "This reset link is invalid or has expired", 400);
+  }
+
+  // Reject reusing the current password — a reset must actually change it.
+  const samePassword = await comparePassword(newPassword, user.passwordHash);
+  if (samePassword) {
+    return sendError(
+      res,
+      "New password must be different from the current password",
+      400,
+    );
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  // Single write that both sets the new password and revokes every session
+  // (the model stores one refresh-token hash per user), then consume the
+  // token and clear the current request's cookies.
+  await db
+    .update(usersTable)
+    .set({ passwordHash, refreshTokenHash: null })
+    .where(eq(usersTable.id, entry.userId));
+
+  await db.delete(authTokens).where(eq(authTokens.id, entry.id));
+  clearAuthCookies(res);
+
+  return sendSuccess(res, undefined, "Password reset successfully");
+}
+
+export async function resendVerification(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const parsed = resendVerificationSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  // Uniform response again: reissuing only happens for existing, unverified
+  // accounts, but the caller cannot tell that anything different occurred.
+  const [user] = await db
+    .select({
+      id: usersTable.id,
+      email: usersTable.email,
+      emailVerified: usersTable.emailVerified,
+    })
+    .from(usersTable)
+    .where(eq(usersTable.email, parsed.data.email));
+
+  if (user && !user.emailVerified) {
+    const verificationToken = await createAuthToken(
+      user.id,
+      "email_verification",
+      EMAIL_VERIFICATION_TOKEN_TTL_MS,
+    );
+    await sendVerificationEmail(user.email, verificationToken);
+  }
+
+  return sendSuccess(
+    res,
+    undefined,
+    "If an account needs verification, we've sent you a new link",
+  );
 }
 
 export async function refresh(req: Request, res: Response): Promise<Response> {
@@ -321,7 +568,35 @@ export async function updateProfile(
     setAccessCookie(res, accessToken);
   }
 
-  return sendSuccess(res, toResponse(updated), "Profile updated successfully");
+  // A changed address is unverified until the user confirms it. Mark it so
+  // (reverting any previous verification) and email a fresh link. Failing to
+  // deliver the email must not fail the profile update — the user can resend.
+  if (nextEmail !== current.email) {
+    await db
+      .update(usersTable)
+      .set({ emailVerified: false, emailVerifiedAt: null })
+      .where(eq(usersTable.id, updated.id));
+
+    const verificationToken = await createAuthToken(
+      updated.id,
+      "email_verification",
+      EMAIL_VERIFICATION_TOKEN_TTL_MS,
+    );
+    await sendVerificationEmail(updated.email, verificationToken);
+  }
+
+  const [reloaded] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, updated.id));
+
+  return sendSuccess(
+    res,
+    reloaded ? toResponse(reloaded) : toResponse(updated),
+    nextEmail !== current.email
+      ? "Profile updated. Please verify your new email address."
+      : "Profile updated successfully",
+  );
 }
 
 export async function changePassword(
@@ -357,18 +632,33 @@ export async function changePassword(
   // Reject reusing the same password — a change must actually change something.
   const samePassword = await comparePassword(newPassword, user.passwordHash);
   if (samePassword) {
-    return sendError(res, "New password must be different from the current password", 400);
+    return sendError(
+      res,
+      "New password must be different from the current password",
+      400,
+    );
   }
 
   const passwordHash = await hashPassword(newPassword);
 
   // Revoke every existing session (the model stores a single refresh-token
   // hash per user) so a password change invalidates any previously issued
-  // refresh tokens, then clear the cookies on the current request.
+  // refresh tokens, then clear the cookies on the current request. Outstanding
+  // password-reset tokens are purged too — a changed password must invalidate
+  // any reset links that were previously sent.
   await db
     .update(usersTable)
     .set({ passwordHash, refreshTokenHash: null })
     .where(eq(usersTable.id, user.id));
+
+  await db
+    .delete(authTokens)
+    .where(
+      and(
+        eq(authTokens.userId, user.id),
+        eq(authTokens.type, "password_reset"),
+      ),
+    );
 
   clearAuthCookies(res);
 

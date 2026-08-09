@@ -23,6 +23,10 @@ const NO_REFRESH_PATHS = [
   "/auth/register",
   "/auth/refresh",
   "/auth/change-password",
+  "/auth/verify-email",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/resend-verification",
 ];
 
 export class ApiError extends Error {
@@ -30,7 +34,12 @@ export class ApiError extends Error {
   readonly code?: string;
   readonly details?: unknown;
 
-  constructor(status: number, message: string, code?: string, details?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    details?: unknown,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -81,7 +90,10 @@ export function tryRefreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiFetch<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
   return apiFetchWithRetry<T>(path, init);
 }
 

@@ -13,7 +13,7 @@ All routes live under `/auth` and `/workspace`. Every response follows the `ApiR
 // `details` (e.g. Zod error format) is present only on validation failures.
 ```
 
-Error codes used across endpoints: `400` invalid request/body, `401` unauthenticated/invalid session, `403` insufficient role, `404` not found, `409` conflict (duplicate name / already a member), `410` invite expired, `429` rate limited, `500` internal error.
+Error codes used across endpoints: `400` invalid request/body, `401` unauthenticated/invalid session, `403` insufficient role **or unverified email** (`details.code: "EMAIL_NOT_VERIFIED"`), `404` not found, `409` conflict (duplicate name / already a member), `410` invite expired, `429` rate limited, `500` internal error.
 
 ## Authentication & cookies
 
@@ -26,7 +26,8 @@ Error codes used across endpoints: `400` invalid request/body, `401` unauthentic
 
 | Limiter | Limit | Routes |
 |---|---|---|
-| `authLimiter` | 5/min | `POST /auth/register`, `POST /auth/login` |
+| `authLimiter` | 5/min | `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email`, `POST /auth/reset-password` |
+| `emailLimiter` | 3/min | `POST /auth/forgot-password`, `POST /auth/resend-verification` |
 | `generalLimiter` | 100/min | everything else under `/auth`, applied globally |
 | `workspaceReadLimiter` | 120/min | all `GET` workspace/issue/label routes |
 | `workspaceWriteLimiter` | 30/min | all `POST`/`PUT`/`PATCH`/`DELETE` workspace/issue/label routes |
@@ -34,6 +35,8 @@ Error codes used across endpoints: `400` invalid request/body, `401` unauthentic
 Uses a Redis store when `REDIS_URL` connects; otherwise silently falls back to in-memory (limits reset on restart).
 
 ## Auth
+
+Email verification: accounts are created **unverified** and emailed a one-time link (24h TTL) via Resend. `login` blocks unverified accounts with `403` + `details.code: "EMAIL_NOT_VERIFIED"` (no cookies set). One-time tokens are stored **SHA-256 hashed** in the `auth_tokens` table; the plaintext appears only in the email link. In development without `RESEND_API_KEY`, links are logged to the API console instead of sent. Changing the email on `PATCH /auth/profile` un-verifies the account until the new address is confirmed.
 
 ### POST /auth/register
 `authLimiter` · No auth required.
@@ -43,7 +46,7 @@ Uses a Redis store when `REDIS_URL` connects; otherwise silently falls back to i
 ```
 
 - `email`: valid email; `password`: 8–128 chars; `name`: 1–100 chars (trimmed, **unique**).
-- `201` — returns the user and sets both auth cookies. `409` if the email or name is taken.
+- `201` — returns the user and sets both auth cookies, and emails a verification link. `emailVerified` is `false` on new accounts. The response is `400` (uniform, no details) if the email or name is taken — deliberately indistinguishable from a validation failure.
 
 ### POST /auth/login
 `authLimiter` · No auth required.
@@ -52,7 +55,43 @@ Uses a Redis store when `REDIS_URL` connects; otherwise silently falls back to i
 { "email": "alice@example.com", "password": "secret123" }
 ```
 
-`200` — returns the user and sets both auth cookies. `401` on bad credentials.
+`200` — returns the user and sets both auth cookies. `401` on bad credentials. `403` with `details: { "code": "EMAIL_NOT_VERIFIED" }` when the account exists but hasn't verified its email (no cookies set).
+
+### POST /auth/verify-email
+`authLimiter` · No auth required.
+
+```json
+{ "token": "the-one-time-token-from-the-email-link" }
+```
+
+Consumes the token and marks the account verified (`emailVerified: true`, `emailVerifiedAt` set). Re-verifying an already-verified account succeeds (idempotent). `200` — the updated user. `400` with a uniform message for invalid, expired, or already-used tokens.
+
+### POST /auth/resend-verification
+`emailLimiter` · No auth required.
+
+```json
+{ "email": "alice@example.com" }
+```
+
+Reissues a fresh verification link for an **existing, unverified** account (revoking any previous token of the same type). Always returns `200` with the same message regardless of whether the account exists or is already verified — anti-enumeration.
+
+### POST /auth/forgot-password
+`emailLimiter` · No auth required.
+
+```json
+{ "email": "alice@example.com" }
+```
+
+Always returns `200` with the same message (anti-enumeration). A reset link (60m TTL) is only emailed to **verified** accounts — never to unverified ones, so an attacker who registered with someone else's email can't take the account over.
+
+### POST /auth/reset-password
+`authLimiter` · No auth required.
+
+```json
+{ "token": "the-one-time-token-from-the-email-link", "newPassword": "newsecret456" }
+```
+
+Validates the token, rejects reusing the current password (`400`), hashes the new password, **revokes every session** (clears the stored refresh-token hash and both auth cookies), and consumes the token. `200` on success; `400` with a uniform message for invalid/expired/used tokens.
 
 ### POST /auth/refresh
 `generalLimiter` · Requires the `refreshToken` cookie.
@@ -67,7 +106,7 @@ Revokes the refresh token in the DB if a valid one is present, then clears both 
 ### GET /auth/profile
 `generalLimiter` · `authMiddleware`.
 
-`200` — current user: `{ id, email, name, createdAt, updatedAt }`.
+`200` — current user: `{ id, email, name, emailVerified, emailVerifiedAt, createdAt, updatedAt }`.
 
 ### PATCH /auth/profile
 `generalLimiter` · `authMiddleware`.
@@ -76,7 +115,7 @@ Revokes the refresh token in the DB if a valid one is present, then clears both 
 { "name": "Alex Morgan", "email": "alex@example.com" }
 ```
 
-Partial update — `name` (1–100 chars, trimmed, unique) and/or `email` (valid, lowercased, unique); at least one field is required. `200` — the updated user. Reissues the access cookie when the email changes so the JWT payload stays in sync. `409` if the new name or email collides with another account.
+Partial update — `name` (1–100 chars, trimmed, unique) and/or `email` (valid, lowercased, unique); at least one field is required. `200` — the updated user. Reissues the access cookie when the email changes so the JWT payload stays in sync, and **un-verifies the account** (`emailVerified: false`) plus emails a fresh verification link — the new address must be confirmed before the account can sign in again. `409` if the new name or email collides with another account.
 
 ### POST /auth/change-password
 `generalLimiter` · `authMiddleware`.
@@ -85,7 +124,7 @@ Partial update — `name` (1–100 chars, trimmed, unique) and/or `email` (valid
 { "currentPassword": "secret123", "newPassword": "newsecret456" }
 ```
 
-Verifies `currentPassword` (401 if incorrect; rejects reuse of the current password with 400), hashes the new password, **revokes the session** (clears the stored refresh-token hash and both auth cookies) so the client must sign in again. `200` on success.
+Verifies `currentPassword` (401 if incorrect; rejects reuse of the current password with 400), hashes the new password, **revokes the session** (clears the stored refresh-token hash and both auth cookies), and purges any outstanding password-reset tokens for the user so the client must sign in again. `200` on success.
 
 ## Workspaces
 
@@ -325,7 +364,9 @@ Loaded from `apps/api/.env` then `apps/api/.env.local` (in that order); boot fai
 | `REDIS_URL` | no | — | rate-limit store (in-memory fallback in dev; **required** in production) |
 | `WEB_APP_ORIGIN` | no | `http://localhost:3000` | comma-separated CORS allowlist; must be set explicitly in production |
 | `TRUST_PROXY` | no | `false` | set `"true"` only behind a proxy that overwrites `X-Forwarded-For`; must be set explicitly in production |
+| `RESEND_API_KEY` | dev: no / prod: yes | — | Resend API key for transactional email. In development, omitting it logs verification/reset links to the API console instead of sending. |
+| `EMAIL_FROM` | dev: no / prod: yes | — | verified Resend sender (e.g. `"Nimbus <no-reply@yourdomain.com>"`); required in production |
 
-In production the API fails fast at boot unless `WEB_APP_ORIGIN`, `TRUST_PROXY`, and `REDIS_URL` are set and both JWT secrets are ≥32 characters.
+In production the API fails fast at boot unless `WEB_APP_ORIGIN`, `TRUST_PROXY`, `REDIS_URL`, `RESEND_API_KEY`, and `EMAIL_FROM` are set and both JWT secrets are ≥32 characters.
 
 See [apps/api/.env.example](../apps/api/.env.example) for the template.

@@ -49,3 +49,15 @@ export type IssueAction = (typeof ISSUE_ACTIONS)[number];
 
 export const LABEL_NAME_MAX_LENGTH = 50;
 export const LABEL_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+// One-time email tokens (email verification / password reset). Stored hashed
+// (SHA-256) in the `auth_tokens` table, never as plaintext.
+export const VERIFICATION_TOKEN_BYTES = 32;
+export const EMAIL_VERIFICATION_TOKEN_TTL_MS = 86_400_000; // 24 hours
+export const PASSWORD_RESET_TOKEN_TTL_MS = 3_600_000; // 60 minutes
+
+export const AUTH_TOKEN_TYPES = [
+  "email_verification",
+  "password_reset",
+] as const;
+export type AuthTokenType = (typeof AUTH_TOKEN_TYPES)[number];

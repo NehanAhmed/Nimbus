@@ -1,9 +1,13 @@
 import type {
   ChangePasswordInput,
+  ForgotPasswordInput,
   LoginInput,
   RegisterInput,
+  ResendVerificationInput,
+  ResetPasswordInput,
   UpdateProfileInput,
   UserResponse,
+  VerifyEmailInput,
 } from "@nimbus/types/types/auth.js";
 import { apiFetch } from "../../../lib/api";
 
@@ -55,7 +59,9 @@ export function fetchProfile(): Promise<UserResponse> {
  * Resolves with the updated user. Rejects with a 409 `ApiError` if the new
  * name or email collides with another account.
  */
-export function updateProfile(input: UpdateProfileInput): Promise<UserResponse> {
+export function updateProfile(
+  input: UpdateProfileInput,
+): Promise<UserResponse> {
   return apiFetch<UserResponse>("/auth/profile", {
     method: "PATCH",
     body: JSON.stringify(input),
@@ -70,6 +76,55 @@ export function updateProfile(input: UpdateProfileInput): Promise<UserResponse> 
  */
 export function changePassword(input: ChangePasswordInput): Promise<void> {
   return apiFetch<void>("/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * `POST /auth/verify-email` — consumes the one-time token from the email link
+ * and marks the account verified. Rejects with a 400 `ApiError` for invalid,
+ * expired, or already-used links.
+ */
+export function verifyEmail(input: VerifyEmailInput): Promise<UserResponse> {
+  return apiFetch<UserResponse>("/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * `POST /auth/forgot-password` — always resolves regardless of whether the
+ * account exists (anti-enumeration). A reset link is only emailed to verified
+ * accounts.
+ */
+export function forgotPassword(input: ForgotPasswordInput): Promise<void> {
+  return apiFetch<void>("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * `POST /auth/reset-password` — consumes the one-time token from the email
+ * link, sets a new password, and revokes the user's sessions. Rejects with a
+ * 400 `ApiError` for invalid/expired links or reusing the current password.
+ */
+export function resetPassword(input: ResetPasswordInput): Promise<void> {
+  return apiFetch<void>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * `POST /auth/resend-verification` — reissues a verification email for an
+ * existing, unverified account. Always resolves (anti-enumeration).
+ */
+export function resendVerification(
+  input: ResendVerificationInput,
+): Promise<void> {
+  return apiFetch<void>("/auth/resend-verification", {
     method: "POST",
     body: JSON.stringify(input),
   });

@@ -26,10 +26,18 @@ if (process.env.NODE_ENV === "production") {
     productionMissing.push("WEB_APP_ORIGIN");
   }
   if (process.env.TRUST_PROXY === undefined) {
-    productionMissing.push("TRUST_PROXY (set \"true\" only if a proxy overwrites X-Forwarded-For)");
+    productionMissing.push(
+      'TRUST_PROXY (set "true" only if a proxy overwrites X-Forwarded-For)',
+    );
   }
   if (!process.env.REDIS_URL) {
     productionMissing.push("REDIS_URL");
+  }
+  if (!process.env.RESEND_API_KEY) {
+    productionMissing.push("RESEND_API_KEY");
+  }
+  if (!process.env.EMAIL_FROM) {
+    productionMissing.push("EMAIL_FROM");
   }
   if (productionMissing.length > 0) {
     throw new Error(
@@ -56,4 +64,6 @@ export const env = {
   REDIS_URL: process.env.REDIS_URL ?? "",
   WEB_APP_ORIGIN: process.env.WEB_APP_ORIGIN ?? "http://localhost:3000",
   TRUST_PROXY: process.env.TRUST_PROXY === "true",
+  RESEND_API_KEY: process.env.RESEND_API_KEY ?? "",
+  EMAIL_FROM: process.env.EMAIL_FROM ?? "",
 } as const;

@@ -8,8 +8,10 @@ import {
   index,
   check,
   jsonb,
+  boolean,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { AuthTokenType } from "@nimbus/types/constants.js";
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -17,12 +19,40 @@ export const usersTable = pgTable("users", {
   name: text("name").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   refreshTokenHash: text("refresh_token_hash"),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  emailVerifiedAt: timestamp("email_verified_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
 });
+
+// One-time email tokens (email verification / password reset). Only the SHA-256
+// hash of the token is stored — a leaked dump cannot be used to verify an
+// email or reset a password. `expires_at` is enforced at lookup time in
+// `utils/tokens.ts`.
+export const authTokens = pgTable(
+  "auth_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    type: text("type", {
+      enum: ["email_verification", "password_reset"],
+    })
+      .$type<AuthTokenType>()
+      .notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    tokenHashIdx: uniqueIndex("auth_tokens_token_hash_idx").on(t.tokenHash),
+    userTypeIdx: index("auth_tokens_user_type_idx").on(t.userId, t.type),
+  }),
+);
 
 export const workspaces = pgTable("workspaces", {
   id: uuid("id").defaultRandom().primaryKey(),

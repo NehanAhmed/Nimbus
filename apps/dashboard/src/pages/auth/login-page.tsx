@@ -63,6 +63,16 @@ export function LoginPage() {
 
   function handleLoginError(error: unknown) {
     if (error instanceof ApiError) {
+      // The API signals an unverified account via `details.code` (the top-level
+      // `error` field is the human message). Route into the verify flow.
+      const code =
+        error.details && typeof error.details === "object"
+          ? (error.details as { code?: unknown }).code
+          : undefined;
+      if (error.status === 403 && code === "EMAIL_NOT_VERIFIED") {
+        navigate(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+        return;
+      }
       if (error.status === 401) {
         setFormError("Invalid email or password.");
         return;
@@ -136,7 +146,9 @@ export function LoginPage() {
               onChange={(event) => setPassword(event.target.value)}
               className="pr-10"
               aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? "password-error" : undefined}
+              aria-describedby={
+                fieldErrors.password ? "password-error" : undefined
+              }
             />
             <button
               type="button"

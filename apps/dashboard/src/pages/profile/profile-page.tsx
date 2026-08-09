@@ -5,6 +5,7 @@ import {
   changePasswordSchema,
   updateProfileSchema,
 } from "@nimbus/types/schemas/auth.js";
+import type { UserResponse } from "@nimbus/types/types/auth.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -24,12 +25,15 @@ import {
   EyeOffIcon,
   KeyRoundIcon,
   LogOutIcon,
+  MailCheckIcon,
   MailIcon,
+  ShieldAlertIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/auth-context";
 import { useChangePassword } from "../../features/auth/queries/use-change-password";
 import { useUpdateProfile } from "../../features/auth/queries/use-update-profile";
+import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
 import { ApiError } from "../../lib/api";
 
 export function ProfilePage() {
@@ -72,7 +76,10 @@ export function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <LogOutIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+            <LogOutIcon
+              className="size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
             Sign out
           </CardTitle>
           <CardDescription>
@@ -81,7 +88,12 @@ export function ProfilePage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" size="lg" onClick={handleLogout} disabled={isLoggingOut}>
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+          >
             {isLoggingOut && <Spinner className="size-4" />}
             Log out
           </Button>
@@ -92,11 +104,7 @@ export function ProfilePage() {
 }
 
 interface ProfileOverviewProps {
-  user: {
-    name: string;
-    email: string;
-    createdAt: string | Date;
-  };
+  user: UserResponse;
 }
 
 function ProfileOverview({ user }: ProfileOverviewProps) {
@@ -117,7 +125,9 @@ function ProfileOverview({ user }: ProfileOverviewProps) {
     <Card>
       <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Avatar size="lg" className="rounded-lg">
-          <AvatarFallback className="rounded-lg text-base">{initials}</AvatarFallback>
+          <AvatarFallback className="rounded-lg text-base">
+            {initials}
+          </AvatarFallback>
         </Avatar>
         <div className="grid flex-1 gap-1">
           <p className="font-heading text-xl font-semibold tracking-tight">
@@ -132,8 +142,57 @@ function ProfileOverview({ user }: ProfileOverviewProps) {
             Member since {memberSince}
           </p>
         </div>
+        {!user.emailVerified && <VerificationStatus email={user.email} />}
       </CardContent>
     </Card>
+  );
+}
+
+/** Unverified-email banner with a resend action. */
+function VerificationStatus({ email }: { email: string }) {
+  const resendMutation = useResendVerification();
+  const [resent, setResent] = useState(false);
+
+  async function handleResend() {
+    try {
+      await resendMutation.mutateAsync({ email });
+      setResent(true);
+      toast.success("We've sent you a new verification link.");
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    }
+  }
+
+  return (
+    <Alert className="sm:max-w-72 sm:justify-self-end">
+      <ShieldAlertIcon className="size-4" aria-hidden="true" />
+      <AlertDescription className="flex flex-col items-start gap-2">
+        <span className="flex items-center gap-1.5 font-medium">
+          {resent ? (
+            <MailCheckIcon className="size-3.5" aria-hidden="true" />
+          ) : (
+            <ShieldAlertIcon className="size-3.5" aria-hidden="true" />
+          )}
+          {resent ? "Fresh link sent" : "Email not verified"}
+        </span>
+        <span className="text-xs">
+          {resent
+            ? "Check your inbox."
+            : "Verify your email to sign in again after logging out."}
+        </span>
+        {!resent && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleResend}
+            disabled={resendMutation.isPending}
+          >
+            {resendMutation.isPending && <Spinner className="size-3.5" />}
+            Resend verification
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -172,7 +231,11 @@ function ProfileDetailsForm() {
       const updated = await updateProfileMutation.mutateAsync(parsed.data);
       setName(updated.name);
       setEmail(updated.email);
-      toast.success("Profile updated.");
+      toast.success(
+        updated.emailVerified
+          ? "Profile updated."
+          : "Profile updated. Please verify your new email address.",
+      );
     } catch (error) {
       handleUpdateError(error);
     }
@@ -203,7 +266,10 @@ function ProfileDetailsForm() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <UserRoundIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          <UserRoundIcon
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           Profile details
         </CardTitle>
         <CardDescription>
@@ -211,7 +277,11 @@ function ProfileDetailsForm() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-5"
+          noValidate
+        >
           {formError && (
             <Alert variant="destructive">
               <AlertDescription>{formError}</AlertDescription>
@@ -227,7 +297,9 @@ function ProfileDetailsForm() {
               value={name}
               onChange={(event) => setName(event.target.value)}
               aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? "profile-name-error" : undefined}
+              aria-describedby={
+                fieldErrors.name ? "profile-name-error" : undefined
+              }
             />
             {fieldErrors.name && (
               <p id="profile-name-error" className="text-sm text-destructive">
@@ -245,7 +317,9 @@ function ProfileDetailsForm() {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? "profile-email-error" : undefined}
+              aria-describedby={
+                fieldErrors.email ? "profile-email-error" : undefined
+              }
             />
             {fieldErrors.email && (
               <p id="profile-email-error" className="text-sm text-destructive">
@@ -254,7 +328,12 @@ function ProfileDetailsForm() {
             )}
           </div>
 
-          <Button type="submit" variant="pill" size="lg" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            variant="pill"
+            size="lg"
+            disabled={isSubmitting}
+          >
             {isSubmitting && <Spinner className="size-4" />}
             Save changes
           </Button>
@@ -287,7 +366,10 @@ function ChangePasswordForm() {
     event.preventDefault();
     setFormError(null);
 
-    const parsed = changePasswordSchema.safeParse({ currentPassword, newPassword });
+    const parsed = changePasswordSchema.safeParse({
+      currentPassword,
+      newPassword,
+    });
     if (!parsed.success) {
       const flattened = parsed.error.flatten().fieldErrors;
       setFieldErrors({
@@ -347,16 +429,23 @@ function ChangePasswordForm() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <KeyRoundIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          <KeyRoundIcon
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
           Change password
         </CardTitle>
         <CardDescription>
-          Use a strong password you don&apos;t use elsewhere. You&apos;ll be asked
-          to sign in again after changing it.
+          Use a strong password you don&apos;t use elsewhere. You&apos;ll be
+          asked to sign in again after changing it.
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-5"
+          noValidate
+        >
           {formError && (
             <Alert variant="destructive">
               <AlertDescription>{formError}</AlertDescription>
@@ -396,7 +485,12 @@ function ChangePasswordForm() {
             onTogglePassword={() => setShowPassword((visible) => !visible)}
           />
 
-          <Button type="submit" variant="pill" size="lg" disabled={isSubmitting}>
+          <Button
+            type="submit"
+            variant="pill"
+            size="lg"
+            disabled={isSubmitting}
+          >
             {isSubmitting && <Spinner className="size-4" />}
             Update password
           </Button>

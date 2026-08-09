@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, MailCheckIcon } from "lucide-react";
 import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
+import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
 import { ApiError } from "../../lib/api";
 import { resolvePostAuthPath } from "../../lib/redirect";
 
@@ -34,6 +35,7 @@ export function RegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,11 +64,18 @@ export function RegisterPage() {
     setIsSubmitting(true);
 
     try {
-      await register(parsed.data);
-      toast.success("Account created. Welcome to Nimbus!");
-      navigate(resolvePostAuthPath(location, searchParams.get("redirect")), {
-        replace: true,
-      });
+      const user = await register(parsed.data);
+      if (user.emailVerified) {
+        toast.success("Account created. Welcome to Nimbus!");
+        navigate(resolvePostAuthPath(location, searchParams.get("redirect")), {
+          replace: true,
+        });
+      } else {
+        // New accounts are created unverified: the session is live, but login
+        // is gated until the email is confirmed. Show the check-your-inbox
+        // step instead of dropping them straight into the app.
+        setRegisteredEmail(user.email);
+      }
     } catch (error) {
       handleRegisterError(error);
     } finally {
@@ -108,8 +117,12 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Create your account"
-      description="Start tracking issues with your team in minutes."
+      title={registeredEmail ? "Check your inbox" : "Create your account"}
+      description={
+        registeredEmail
+          ? "We've sent a verification link to your email address."
+          : "Start tracking issues with your team in minutes."
+      }
       footer={
         <>
           Already have an account?{" "}
@@ -122,111 +135,172 @@ export function RegisterPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5" noValidate>
-        {formError && (
-          <Alert variant="destructive">
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="name">Name</Label>
-          <Input
-            id="name"
-            type="text"
-            autoComplete="name"
-            placeholder="Alex Morgan"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-invalid={Boolean(fieldErrors.name)}
-            aria-describedby={fieldErrors.name ? "name-error" : undefined}
-          />
-          {fieldErrors.name && (
-            <p id="name-error" className="text-sm text-destructive">
-              {fieldErrors.name}
-            </p>
+      {registeredEmail ? (
+        <VerifiedEmailPanel email={registeredEmail} />
+      ) : (
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-5"
+          noValidate
+        >
+          {formError && (
+            <Alert variant="destructive">
+              <AlertDescription>{formError}</AlertDescription>
+            </Alert>
           )}
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={Boolean(fieldErrors.email)}
-            aria-describedby={fieldErrors.email ? "email-error" : undefined}
-          />
-          {fieldErrors.email && (
-            <p id="email-error" className="text-sm text-destructive">
-              {fieldErrors.email}
-            </p>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="password">Password</Label>
-          <div className="relative">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="name">Name</Label>
             <Input
-              id="password"
+              id="name"
+              type="text"
+              autoComplete="name"
+              placeholder="Alex Morgan"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.name)}
+              aria-describedby={fieldErrors.name ? "name-error" : undefined}
+            />
+            {fieldErrors.name && (
+              <p id="name-error" className="text-sm text-destructive">
+                {fieldErrors.name}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="email">Email</Label>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "email-error" : undefined}
+            />
+            {fieldErrors.email && (
+              <p id="email-error" className="text-sm text-destructive">
+                {fieldErrors.email}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="password">Password</Label>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="pr-10"
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={
+                  fieldErrors.password ? "password-error" : undefined
+                }
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground transition-colors hover:text-ink"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? (
+                  <EyeOffIcon className="size-4" aria-hidden="true" />
+                ) : (
+                  <EyeIcon className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {fieldErrors.password && (
+              <p id="password-error" className="text-sm text-destructive">
+                {fieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="confirmPassword">Confirm password</Label>
+            <Input
+              id="confirmPassword"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="At least 8 characters"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="pr-10"
-              aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? "password-error" : undefined}
+              placeholder="Repeat your password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              aria-describedby={
+                fieldErrors.confirmPassword
+                  ? "confirm-password-error"
+                  : undefined
+              }
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((visible) => !visible)}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground transition-colors hover:text-ink"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-            >
-              {showPassword ? (
-                <EyeOffIcon className="size-4" aria-hidden="true" />
-              ) : (
-                <EyeIcon className="size-4" aria-hidden="true" />
-              )}
-            </button>
+            {fieldErrors.confirmPassword && (
+              <p
+                id="confirm-password-error"
+                className="text-sm text-destructive"
+              >
+                {fieldErrors.confirmPassword}
+              </p>
+            )}
           </div>
-          {fieldErrors.password && (
-            <p id="password-error" className="text-sm text-destructive">
-              {fieldErrors.password}
-            </p>
-          )}
-        </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="confirmPassword">Confirm password</Label>
-          <Input
-            id="confirmPassword"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder="Repeat your password"
-            value={confirmPassword}
-            onChange={(event) => setConfirmPassword(event.target.value)}
-            aria-invalid={Boolean(fieldErrors.confirmPassword)}
-            aria-describedby={
-              fieldErrors.confirmPassword ? "confirm-password-error" : undefined
-            }
-          />
-          {fieldErrors.confirmPassword && (
-            <p id="confirm-password-error" className="text-sm text-destructive">
-              {fieldErrors.confirmPassword}
-            </p>
-          )}
-        </div>
-
-        <Button type="submit" variant="pill" size="lg" disabled={isSubmitting}>
-          {isSubmitting && <Spinner className="size-4" />}
-          Create account
-        </Button>
-      </form>
+          <Button
+            type="submit"
+            variant="pill"
+            size="lg"
+            disabled={isSubmitting}
+          >
+            {isSubmitting && <Spinner className="size-4" />}
+            Create account
+          </Button>
+        </form>
+      )}
     </AuthLayout>
+  );
+}
+
+function VerifiedEmailPanel({ email }: { email: string }) {
+  const resendMutation = useResendVerification();
+  const [resent, setResent] = useState(false);
+
+  async function handleResend() {
+    try {
+      await resendMutation.mutateAsync({ email });
+      setResent(true);
+      toast.success("We've sent you a new verification link.");
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-4 py-2 text-center">
+      <MailCheckIcon className="size-10 text-primary" aria-hidden="true" />
+      <p className="text-sm text-muted-foreground">
+        We sent a verification link to{" "}
+        <span className="font-medium text-ink">{email}</span>. Open it to finish
+        creating your account. You can keep working in the meantime, but
+        you&apos;ll need to verify your email before signing in again.
+      </p>
+      {resent ? (
+        <p className="text-sm text-muted-foreground">
+          A fresh link is on its way. Check your inbox.
+        </p>
+      ) : (
+        <Button
+          variant="outline"
+          onClick={handleResend}
+          disabled={resendMutation.isPending}
+        >
+          {resendMutation.isPending && <Spinner className="size-4" />}
+          Resend verification email
+        </Button>
+      )}
+    </div>
   );
 }
