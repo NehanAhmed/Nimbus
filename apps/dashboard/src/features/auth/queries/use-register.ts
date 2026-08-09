@@ -1,18 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { registerUser } from "../api/auth-api";
-import { authQueryKeys } from "./query-keys";
 
 /**
- * Registers a new account. Registration establishes the session (cookies are
- * set by the API), so the profile cache is seeded with the new user directly.
+ * Registers a new account. Registration does NOT establish a session — the API
+ * sets no cookies for unverified accounts — so the profile cache must be left
+ * untouched: the client stays unauthenticated and shows the check-your-inbox
+ * step instead of entering the app.
  */
 export function useRegister() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: registerUser,
-    onSuccess: (user) => {
-      queryClient.setQueryData(authQueryKeys.profile, user);
-    },
   });
 }

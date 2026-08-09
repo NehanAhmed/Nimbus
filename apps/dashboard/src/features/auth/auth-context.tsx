@@ -85,9 +85,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (input: RegisterInput) => {
       clearSessionCaches();
-      const user = await registerMutation.mutateAsync(input);
-      hasHadSessionRef.current = true;
-      return user;
+      // Registration does not create a session (the account is unverified and
+      // the API sets no cookies), so no session marker is set here — the user
+      // stays unauthenticated until they verify and sign in.
+      return registerMutation.mutateAsync(input);
     },
     [registerMutation, clearSessionCaches],
   );
