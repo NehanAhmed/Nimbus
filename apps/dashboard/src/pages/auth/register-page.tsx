@@ -76,19 +76,29 @@ export function RegisterPage() {
 
   function handleRegisterError(error: unknown) {
     if (error instanceof ApiError) {
-      if (error.status === 409) {
-        setFormError("That email or name is already in use.");
-        return;
-      }
       if (error.status === 429) {
         setFormError("Too many attempts. Please try again in a minute.");
         return;
       }
       if (error.status === 400) {
+        const nameError = error.fieldError("name");
+        const emailError = error.fieldError("email");
+        const passwordError = error.fieldError("password");
+
+        // A 400 with no field errors is the API's deliberate, anti-enumeration
+        // response when an identity is already taken — surface a generic
+        // message instead of revealing which field collided.
+        if (!nameError && !emailError && !passwordError) {
+          setFormError(
+            "Couldn't create your account. If that email is already registered, sign in instead.",
+          );
+          return;
+        }
+
         setFieldErrors({
-          name: error.fieldError("name"),
-          email: error.fieldError("email"),
-          password: error.fieldError("password"),
+          name: nameError,
+          email: emailError,
+          password: passwordError,
         });
         return;
       }

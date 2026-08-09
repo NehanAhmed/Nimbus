@@ -214,6 +214,21 @@ export const joinWorkspace = async (req: Request, res: Response) => {
     return;
   }
 
+  // Invites are single-use: consuming one grants membership and revokes the
+  // link immediately, so a leaked invite cannot keep admitting new members
+  // until it expires. The neon-http driver has no transactions, so if this
+  // delete fails we compensate by removing the membership we just created.
+  try {
+    await db
+      .delete(workspaceInvites)
+      .where(eq(workspaceInvites.id, invite.id));
+  } catch (error) {
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.id, member.id));
+    console.error("Failed to consume invite:", error);
+    sendError(res, "Failed to join workspace", 500, {});
+    return;
+  }
+
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
     workspaceId: invite.workspaceId,
     event: {

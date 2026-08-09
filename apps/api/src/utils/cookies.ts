@@ -38,7 +38,7 @@ function parseExpiry(expiry: string): number {
 const baseOptions: CookieOptions = {
   httpOnly: true,
   secure: env.NODE_ENV === "production",
-  sameSite: "lax",
+  sameSite: "strict",
   path: "/",
 };
 

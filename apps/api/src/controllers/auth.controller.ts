@@ -50,6 +50,11 @@ export async function register(req: Request, res: Response): Promise<Response> {
 
   const { email, password, name } = parsed.data;
 
+  // Hash before the uniqueness checks so both the collision and success paths
+  // do the same bcrypt work — the response time must not reveal whether an
+  // identity is already registered.
+  const passwordHash = await hashPassword(password);
+
   const [existing] = await db
     .select({ id: usersTable.id })
     .from(usersTable)
@@ -60,13 +65,12 @@ export async function register(req: Request, res: Response): Promise<Response> {
     .from(usersTable)
     .where(eq(usersTable.name, name));
 
-  // Deliberately ambiguous so the endpoint does not reveal which identities
+  // Deliberately indistinguishable from a schema-validation failure (same 400,
+  // same message, no details) so the endpoint does not reveal which identities
   // are already taken.
   if (existing || existingName) {
-    return sendError(res, "Email or username already in use", 409);
+    return sendError(res, "Invalid input", 400, {});
   }
-
-  const passwordHash = await hashPassword(password);
 
   let user: typeof usersTable.$inferSelect | undefined;
   try {
@@ -76,7 +80,7 @@ export async function register(req: Request, res: Response): Promise<Response> {
       .returning();
   } catch (error) {
     if (isUniqueViolation(error)) {
-      return sendError(res, "Email or username already in use", 409);
+      return sendError(res, "Invalid input", 400, {});
     }
     throw error;
   }
@@ -274,7 +278,7 @@ export async function updateProfile(
       .where(eq(usersTable.name, nextName));
 
     if (existingName) {
-      return sendError(res, "That name is already in use", 409);
+      return sendError(res, "That name or email is already in use", 409);
     }
   }
 
@@ -285,7 +289,7 @@ export async function updateProfile(
       .where(eq(usersTable.email, nextEmail));
 
     if (existingEmail) {
-      return sendError(res, "That email is already in use", 409);
+      return sendError(res, "That name or email is already in use", 409);
     }
   }
 

@@ -1,10 +1,10 @@
 {
   "name": "nimbus",
   "devDependencies": {
-    "@opencode-ai/plugin": "^1.18.10",
+    "@opencode-ai/plugin": "^1.18.15",
     "ecc-universal": "^2.1.0",
-    "prettier": "^3.7.4",
-    "turbo": "^2.10.7",
+    "prettier": "^3.9.6",
+    "turbo": "^2.10.9",
     "typescript": "5.9.2"
   },
   "devEngines": {
@@ -27,5 +27,9 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "nanoid": "^3.3.17",
+    "js-yaml": "^4.3.1"
+  }
 }
