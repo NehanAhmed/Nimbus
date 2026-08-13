@@ -45,6 +45,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { Trash2Icon } from "lucide-react";
 import { ApiError } from "../../lib/api";
+import { formatIssueKey } from "../../lib/format";
 import type { IssueDetail } from "../../features/issues/api/issues-api";
 import { useCreateIssue } from "../../features/issues/queries/use-create-issue";
 import { useDeleteIssue } from "../../features/issues/queries/use-delete-issue";
@@ -204,10 +205,12 @@ export function IssueDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit issue" : "New issue"}</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit issue" : "New issue"}
+          </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Update the details, status, assignee, or labels."
+              ? `Update the details, status, assignee, or labels of ${formatIssueKey(issue?.number ?? 0)}.`
               : "Add a task to the board."}
           </DialogDescription>
         </DialogHeader>

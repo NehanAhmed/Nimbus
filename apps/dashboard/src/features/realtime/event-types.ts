@@ -15,6 +15,10 @@ import { WORKSPACE_EVENTS } from "@nimbus/types/constants.js";
 export interface IssueRow {
   id: string;
   workspaceId: string;
+  /** Per-workspace sequence surfaced as `NB-123` (see `formatIssueKey`). */
+  number: number;
+  /** Manual ordering within a status column; the board seeds columns from it. */
+  position: number;
   title: string;
   description: string | null;
   status: IssueStatus;
@@ -47,17 +51,52 @@ export interface WorkspaceRow {
   createdAt: string;
 }
 
+/**
+ * A comment row as delivered by realtime events. `workspaceId` is added by the
+ * server so the client can route the event to the right workspace cache (the
+ * DB row itself carries only `issueId`). The `author` reference ships on the
+ * created/updated payloads (the thread UI needs the name); the deleted payload
+ * carries `deletedCommentIds` instead.
+ */
+export interface CommentRow {
+  id: string;
+  workspaceId: string;
+  issueId: string;
+  authorId: string;
+  body: string;
+  parentCommentId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  author?: { id: string; name: string };
+  deletedCommentIds?: string[];
+}
+
+/**
+ * The result of a column reorder. `workspaceId` is added by the server so the
+ * client can route the event to the right workspace's issue caches; the column
+ * ids are the full persisted order for `status`.
+ */
+export interface IssueReorderRow {
+  workspaceId: string;
+  status: IssueStatus;
+  issueIds: string[];
+}
+
 /** Every realtime event, discriminated by `type`. */
 export type WorkspaceEvent =
   | { type: "issue.created"; data: IssueRow }
   | { type: "issue.updated"; data: IssueRow }
   | { type: "issue.deleted"; data: IssueRow }
+  | { type: "issue.reordered"; data: IssueReorderRow }
   | { type: "label.created"; data: LabelRow }
   | { type: "label.updated"; data: LabelRow }
   | { type: "label.deleted"; data: LabelRow }
   | { type: "member.added"; data: MemberRow }
   | { type: "member.roleChanged"; data: MemberRow }
   | { type: "member.removed"; data: MemberRow }
+  | { type: "comment.created"; data: CommentRow }
+  | { type: "comment.updated"; data: CommentRow }
+  | { type: "comment.deleted"; data: CommentRow }
   | { type: "workspace.created"; data: WorkspaceRow }
   | { type: "workspace.updated"; data: WorkspaceRow }
   | { type: "workspace.deleted"; data: WorkspaceRow };
@@ -83,6 +122,8 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
     case "issue.updated":
     case "issue.deleted":
       return isIssueRow(data);
+    case "issue.reordered":
+      return isIssueReorderRow(data);
     case "label.created":
     case "label.updated":
     case "label.deleted":
@@ -91,6 +132,10 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
     case "member.roleChanged":
     case "member.removed":
       return isMemberRow(data);
+    case "comment.created":
+    case "comment.updated":
+    case "comment.deleted":
+      return isCommentRow(data);
     case "workspace.created":
     case "workspace.updated":
     case "workspace.deleted":
@@ -110,9 +155,21 @@ export function isIssueRow(value: unknown): value is IssueRow {
   return (
     typeof value.id === "string" &&
     typeof value.workspaceId === "string" &&
+    typeof value.number === "number" &&
+    typeof value.position === "number" &&
     typeof value.title === "string" &&
     typeof value.status === "string" &&
     typeof value.priority === "string"
+  );
+}
+
+export function isIssueReorderRow(value: unknown): value is IssueReorderRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.workspaceId === "string" &&
+    typeof value.status === "string" &&
+    Array.isArray(value.issueIds) &&
+    value.issueIds.every((id) => typeof id === "string")
   );
 }
 
@@ -142,5 +199,14 @@ export function isWorkspaceRow(value: unknown): value is WorkspaceRow {
     typeof value.id === "string" &&
     typeof value.name === "string" &&
     typeof value.slug === "string"
+  );
+}
+
+export function isCommentRow(value: unknown): value is CommentRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.issueId === "string" &&
+    typeof value.body === "string"
   );
 }

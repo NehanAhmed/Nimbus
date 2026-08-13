@@ -1,5 +1,33 @@
 # Code Deletion Log
 
+## [2026-08-13] Dashboard — intra-column reorder persistence (roadmap feature #2)
+
+Scope: `apps/dashboard`.
+
+### Dead Code Removed
+- `apps/dashboard/src/features/issues/queries/use-move-issue.ts` — deleted. Its only
+  consumer (`board-page.tsx`) now persists every drop — cross-column and intra-column —
+  through the atomic `PATCH /workspace/:ref/issues/reorder` endpoint via the new
+  `use-reorder-issue` hook, so a status-only move mutation is no longer used.
+
+### Files Added
+- `apps/dashboard/src/features/issues/queries/use-reorder-issue.ts` — optimistic
+  reorder mutation (reorders the cached column, patches status on cross-column drops,
+  rolls back on failure, invalidates on settle).
+- `reorderIssues()` + `ReorderIssuesInput`/`ReorderIssuesResult` in
+  `apps/dashboard/src/features/issues/api/issues-api.ts`.
+
+### Impact
+- `apps/dashboard/src/pages/board/board-page.tsx` — `handleDragEnd` persists the full
+  destination-column order instead of only a status change.
+- `apps/dashboard/src/features/issues/hooks/use-board-columns.ts` — `BoardColumnMove`
+  gained `orderedIds` (the final column order for the drop).
+- Realtime: `issue.reordered` is now consumed client-side (event-types + cache-sync
+  refetch); the API event payload now carries `workspaceId` so clients can route it.
+
+### Verification
+- `turbo lint`, `turbo check-types`, `turbo build` — green (see roadmap batch).
+
 ## [2026-08-07] Dashboard — placeholder board page replaced by real kanban board
 
 Scope: `apps/dashboard`.

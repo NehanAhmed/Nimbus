@@ -15,13 +15,18 @@ import type {
 } from "../issues/api/issues-api";
 import type {
   IssueRow,
+  IssueReorderRow,
   LabelRow,
   MemberRow,
   WorkspaceEvent,
   WorkspaceRow,
+  CommentRow,
 } from "./event-types";
+import type { IssueComment } from "../comments/api/comments-api";
+import { commentQueryKeys } from "../comments/queries/query-keys";
 
 type IssueListCache = InfiniteData<Paginated<IssueSummary>>;
+type CommentListCache = InfiniteData<Paginated<IssueComment>>;
 
 /**
  * The server sends raw rows with no nested relations, while the dashboard's
@@ -94,6 +99,8 @@ function invalidateIssueQueries(queryClient: QueryClient, slug: string): void {
 function patchIssueSummary(issue: IssueSummary, row: IssueRow): IssueSummary {
   return {
     ...issue,
+    number: row.number,
+    position: row.position,
     title: row.title,
     description: row.description,
     status: row.status,
@@ -107,6 +114,8 @@ function patchIssueSummary(issue: IssueSummary, row: IssueRow): IssueSummary {
 function patchIssueDetail(issue: IssueDetail, row: IssueRow): IssueDetail {
   return {
     ...issue,
+    number: row.number,
+    position: row.position,
     title: row.title,
     description: row.description,
     status: row.status,
@@ -202,6 +211,17 @@ function handleIssueDeleted(queryClient: QueryClient, row: IssueRow): void {
   queryClient.removeQueries({ queryKey: issueQueryKeys.activity(slug, row.id) });
 }
 
+function handleIssueReordered(
+  queryClient: QueryClient,
+  row: IssueReorderRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  // The persisted column order can't be reconstructed from scalar patches;
+  // refetch so every listener's board reconciles to the new positions.
+  invalidateIssueQueries(queryClient, slug);
+}
+
 function handleLabelCreated(queryClient: QueryClient, row: LabelRow): void {
   const slug = resolveSlug(queryClient, row.workspaceId);
   if (!slug) return;
@@ -275,6 +295,125 @@ function handleLabelDeleted(queryClient: QueryClient, row: LabelRow): void {
       return old;
     },
   );
+}
+
+/** Appends a new comment to the issue's thread cache (all loaded pages). */
+function upsertComment(
+  cache: CommentListCache | undefined,
+  comment: IssueComment,
+): CommentListCache | undefined {
+  if (!cache || !Array.isArray(cache.pages)) return cache;
+  return {
+    ...cache,
+    pages: cache.pages.map((page) => {
+      const exists = page.items.some((item) => item.id === comment.id);
+      return {
+        ...page,
+        items: exists
+          ? page.items.map((item) => (item.id === comment.id ? comment : item))
+          : [...page.items, comment],
+        total: Math.max(page.total, page.items.length + (exists ? 0 : 1)),
+      };
+    }),
+  };
+}
+
+/** Removes a comment (and its collapsed replies) from the thread cache. */
+function removeComment(
+  cache: CommentListCache | undefined,
+  removedIds: Set<string>,
+): CommentListCache | undefined {
+  if (!cache || !Array.isArray(cache.pages)) return cache;
+  return {
+    ...cache,
+    pages: cache.pages.map((page) => ({
+      ...page,
+      items: page.items.filter((item) => !removedIds.has(item.id)),
+    })),
+  };
+}
+
+/** Patches a comment's scalar fields in every loaded page of the thread. */
+function patchComment(
+  cache: CommentListCache | undefined,
+  comment: IssueComment,
+): CommentListCache | undefined {
+  if (!cache || !Array.isArray(cache.pages)) return cache;
+  return {
+    ...cache,
+    pages: cache.pages.map((page) => ({
+      ...page,
+      items: page.items.map((item) =>
+        item.id === comment.id
+          ? { ...item, ...comment, author: comment.author ?? item.author }
+          : item,
+      ),
+    })),
+  };
+}
+
+function handleCommentCreated(
+  queryClient: QueryClient,
+  row: CommentRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  // The created payload carries the author (the HTTP response does too), so it
+  // can be inserted directly; a refetch reconciles ordering/parents.
+  const comment = commentFromRow(row);
+  if (!comment) return;
+  queryClient.setQueryData<CommentListCache>(
+    commentQueryKeys.list(slug, row.issueId),
+    (old) => upsertComment(old, comment),
+  );
+  queryClient.invalidateQueries({
+    queryKey: commentQueryKeys.list(slug, row.issueId),
+  });
+}
+
+function handleCommentUpdated(
+  queryClient: QueryClient,
+  row: CommentRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  const comment = commentFromRow(row);
+  if (!comment) return;
+  queryClient.setQueryData<CommentListCache>(
+    commentQueryKeys.list(slug, row.issueId),
+    (old) => patchComment(old, comment),
+  );
+}
+
+function handleCommentDeleted(
+  queryClient: QueryClient,
+  row: CommentRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  const removed = new Set<string>([row.id]);
+  for (const id of row.deletedCommentIds ?? []) removed.add(id);
+  queryClient.setQueryData<CommentListCache>(
+    commentQueryKeys.list(slug, row.issueId),
+    (old) => removeComment(old, removed),
+  );
+}
+
+/** Builds an `IssueComment` from a realtime row, tolerating a missing author. */
+function commentFromRow(row: CommentRow): IssueComment | undefined {
+  return {
+    id: row.id,
+    issueId: row.issueId,
+    authorId: row.authorId,
+    body: row.body,
+    parentCommentId: row.parentCommentId ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    author: row.author ?? { id: row.authorId, name: "Unknown" },
+  };
 }
 
 function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {
@@ -404,6 +543,9 @@ export function applyWorkspaceEvent(
     case "issue.deleted":
       handleIssueDeleted(queryClient, event.data);
       break;
+    case "issue.reordered":
+      handleIssueReordered(queryClient, event.data);
+      break;
     case "label.created":
       handleLabelCreated(queryClient, event.data);
       break;
@@ -421,6 +563,15 @@ export function applyWorkspaceEvent(
       break;
     case "member.removed":
       handleMemberRemoved(queryClient, event.data);
+      break;
+    case "comment.created":
+      handleCommentCreated(queryClient, event.data);
+      break;
+    case "comment.updated":
+      handleCommentUpdated(queryClient, event.data);
+      break;
+    case "comment.deleted":
+      handleCommentDeleted(queryClient, event.data);
       break;
     case "workspace.created":
       handleWorkspaceCreated(queryClient);

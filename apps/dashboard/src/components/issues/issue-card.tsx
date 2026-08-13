@@ -13,6 +13,7 @@ import {
   MinusIcon,
 } from "lucide-react";
 import type { IssueSummary } from "../../features/issues/api/issues-api";
+import { formatIssueKey } from "../../lib/format";
 import { LabelBadge } from "../labels/label-badge";
 
 const PRIORITY_ICON: Record<IssuePriority, typeof MinusIcon> = {
@@ -60,7 +61,10 @@ export function IssueCardContent({
 
   return (
     <Card className={cn("border-hairline shadow-soft", className)}>
-      <CardContent className="flex flex-col gap-3 p-3.5">
+      <CardContent className="flex flex-col gap-2 p-3.5">
+        <p className="text-xs font-medium tabular-nums text-muted-foreground">
+          {formatIssueKey(issue.number)}
+        </p>
         <p className="line-clamp-2 text-sm font-medium">{issue.title}</p>
         {issue.labels.length > 0 && (
           <div className="flex flex-wrap gap-1">

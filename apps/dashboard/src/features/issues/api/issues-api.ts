@@ -5,6 +5,7 @@ import type {
 } from "@nimbus/types/constants.js";
 import {
   createIssueSchema,
+  reorderIssuesSchema,
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
 import { apiFetch } from "../../../lib/api";
@@ -20,6 +21,10 @@ export interface IssueLabel {
 export interface IssueSummary {
   id: string;
   workspaceId: string;
+  /** Per-workspace sequence surfaced as `NB-123` (see `formatIssueKey`). */
+  number: number;
+  /** Manual ordering within a status column; the board seeds columns from it. */
+  position: number;
   title: string;
   description: string | null;
   status: IssueStatus;
@@ -199,6 +204,38 @@ export function deleteIssue(
     `/workspace/${workspaceRef}/issues/${issueId}`,
     {
       method: "DELETE",
+    },
+  );
+}
+
+/** Input to `PATCH /workspace/:ref/issues/reorder`. */
+export interface ReorderIssuesInput {
+  status: IssueStatus;
+  issueIds: string[];
+}
+
+/** Result of `PATCH /workspace/:ref/issues/reorder`. */
+export interface ReorderIssuesResult {
+  status: IssueStatus;
+  issueIds: string[];
+}
+
+/**
+ * `PATCH /workspace/:ref/issues/reorder` — persists one status column's
+ * ordering. Every listed issue is moved into `status` and assigned a sequential
+ * `position`, so a single call covers both a cross-column move and an
+ * intra-column reorder.
+ */
+export function reorderIssues(
+  workspaceRef: string,
+  input: ReorderIssuesInput,
+): Promise<ReorderIssuesResult> {
+  const parsed = reorderIssuesSchema.parse(input);
+  return apiFetch<ReorderIssuesResult>(
+    `/workspace/${workspaceRef}/issues/reorder`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(parsed),
     },
   );
 }

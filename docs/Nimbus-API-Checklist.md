@@ -21,7 +21,7 @@
 
 ## Day 7–8: Kanban Board UI
 - [x] Board view grouped by status
-- [x] Drag-and-drop between columns (dnd-kit; status persists via `PATCH`, intra-column reorder is visual-only — no `position` column exists server-side)
+- [x] Drag-and-drop between columns (dnd-kit; status persists via `PATCH`, intra-column reorder via `PATCH /workspace/:workspaceId/issues/reorder` writing the per-column `position` — see [API.md](API.md))
 - [x] Issue detail view/modal
 
 ## Day 9–10: Realtime Sync
@@ -38,8 +38,13 @@
 - [x] Search bar with debounced query (frontend) — debounced search input plus priority/assignee/label filters on the board (`useDebounce`, filters serialized into `IssueFilters.search`)
 
 ## Day 13: Activity Log
-- [x] Track status changes, reassignments, edits (backend: `GET /workspace/:workspaceId/issues/:issueId/activity` + write-side logging for created/updated/status/assignee/labels)
+- [x] Track status changes, reassignments, edits (backend: `GET /workspace/:workspaceId/issues/:issueRef/activity` + write-side logging for created/updated/status/assignee/labels)
 - [x] Display activity feed per issue (`ActivityFeed` on the issue detail page with per-action humanized sentences + relative timestamps)
+
+## Comments (backend)
+- [x] Threaded comments on issues (single-level replies; `issue_comments` table + migration `20260813065525_handy_forgotten_one`)
+- [x] `GET/POST /issues/:issueRef/comments`, `PATCH/DELETE /issues/:issueRef/comments/:commentId` with author/admin guards and `comment.created/updated/deleted` realtime events
+- [x] Frontend: comment thread UI on the issue detail page
 
 ## Day 14: Polish
 - [x] Empty states, loading states, error handling (skeletons, `Empty` cards, destructive alerts with retry across board/issue/labels pages)

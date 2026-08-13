@@ -8,10 +8,10 @@ import type { IssueSummary } from "../api/issues-api";
  * Ordered issue ids per status column, plus a lookup map for the issues
  * themselves. This is the single place that owns board ordering.
  *
- * The API has no `position` column and sorts issues by `createdAt DESC`, so
- * ordering is only meaningful while a drag is in progress: columns re-sync from
- * server data whenever the issue list changes and no drag is active. Adding a
- * backend `position` field later only requires changing the seeding here.
+ * Columns seed from the server's persisted ordering (status → `position` →
+ * `createdAt`) and re-sync from server data whenever the issue list changes
+ * and no drag is active. While a drag is in progress the local columns are the
+ * source of truth; the caller persists the final order on drop.
  */
 export type BoardColumns = Record<IssueStatus, string[]>;
 
@@ -20,8 +20,14 @@ interface BoardColumnMove {
   from: IssueStatus;
   /** The container the active issue landed in. */
   to: IssueStatus;
-  /** Whether the drop moved the issue across columns (the only durable change). */
+  /** Whether the drop moved the issue across columns. */
   statusChanged: boolean;
+  /**
+   * The full desired order of issue ids in the destination column after the
+   * drop. The caller persists it via the reorder endpoint so ordering (not
+   * just status) survives a reload.
+   */
+  orderedIds: string[];
 }
 
 /** A drag over/end event narrowed to the fields used for ordering math. */
@@ -110,8 +116,10 @@ function resolveDropIndex(
 
 /**
  * Owns the board's per-column issue ordering and guards against server
- * refetches clobbering an in-progress drag. Ordering is visual-only; the only
- * persisted change is the `status` moved across columns.
+ * refetches clobbering an in-progress drag. The caller persists the drop — a
+ * cross-column move becomes a status change, an intra-column reorder a
+ * position change — and `reset()` restores columns to server truth on cancel
+ * or failure.
  */
 export function useBoardColumns(issues: IssueSummary[]) {
   const [columns, setColumns] = useState<BoardColumns>(() =>
@@ -183,7 +191,14 @@ export function useBoardColumns(issues: IssueSummary[]) {
       const to =
         findContainer(prev, activeId) ??
         (over ? findContainer(prev, String(over.id)) : null);
-      if (!to) return { from, to: from, statusChanged: false };
+      if (!to) {
+        return {
+          from,
+          to: from,
+          statusChanged: false,
+          orderedIds: [...columnsRef.current[from]],
+        };
+      }
 
       if (over && String(over.id) !== activeId) {
         const index = resolveDropIndex(prev, activeId, to, event);
@@ -192,7 +207,12 @@ export function useBoardColumns(issues: IssueSummary[]) {
         setColumns(next);
       }
 
-      return { from, to, statusChanged: from !== to };
+      return {
+        from,
+        to,
+        statusChanged: from !== to,
+        orderedIds: [...columnsRef.current[to]],
+      };
     },
     [],
   );

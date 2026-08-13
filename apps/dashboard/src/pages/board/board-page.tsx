@@ -54,7 +54,7 @@ import { BoardColumn } from "../../components/board/board-column";
 import { useDebounce } from "../../lib/use-debounce";
 import type { IssueCacheFilters } from "../../features/issues/queries/use-issues";
 import { useIssues } from "../../features/issues/queries/use-issues";
-import { useMoveIssue } from "../../features/issues/queries/use-move-issue";
+import { useReorderIssue } from "../../features/issues/queries/use-reorder-issue";
 import { useBoardColumns } from "../../features/issues/hooks/use-board-columns";
 import { useLabels } from "../../features/labels/queries/use-labels";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
@@ -66,9 +66,9 @@ import { IssueDialog } from "./issue-dialog";
  * (search, priority, assignee, label) and grouped into four columns — the
  * status columns are fixed by the product model. Cards can be dragged between
  * columns (persisted as a status change) and reordered within a column
- * (visual-only). Creating a new issue happens through `IssueDialog`
- * (optionally preseeded to a column's status); editing and deleting happen on
- * the per-issue detail page.
+ * (persisted as a position change via the reorder endpoint). Creating a new
+ * issue happens through `IssueDialog` (optionally preseeded to a column's
+ * status); editing and deleting happen on the per-issue detail page.
  */
 export function WorkspaceBoardPage() {
   const { workspaceSlug } = useParams();
@@ -107,7 +107,7 @@ export function WorkspaceBoardPage() {
   );
 
   const board = useBoardColumns(allIssues);
-  const moveIssue = useMoveIssue();
+  const reorderIssue = useReorderIssue();
 
   const memberNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -141,9 +141,11 @@ export function WorkspaceBoardPage() {
   }
 
   /**
-   * Final placement. Persists a status change only when the issue crossed
-   * columns; intra-column reorders are visual-only (the API has no position
-   * column) and reconcile on the next refetch.
+   * Final placement. Persists the drop through the reorder endpoint — a
+   * cross-column move becomes a status + position change, an intra-column
+   * reorder a position change — so board order survives a reload. The reorder
+   * endpoint atomically moves every listed issue into `status` with a
+   * sequential `position`, so it covers both cases in one write.
    */
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -158,18 +160,18 @@ export function WorkspaceBoardPage() {
     const move = board.handleDragEnd(activeId, event);
     board.endDrag();
 
-    if (!move?.statusChanged || !workspace) return;
+    if (!move || !workspace) return;
 
-    if (moveIssue.isMoving(activeId)) {
+    if (reorderIssue.isMoving(activeId)) {
       board.reset();
-      toast.info("Still saving the previous move — try again in a moment.");
+      toast.info("Still saving the previous change — try again in a moment.");
       return;
     }
 
-    moveIssue.mutate({
+    reorderIssue.mutate({
       workspaceSlug: workspace.slug,
-      issueId: activeId,
       status: move.to,
+      issueIds: move.orderedIds,
     });
   }
 

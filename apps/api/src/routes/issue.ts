@@ -4,6 +4,7 @@ import {
   deleteIssue,
   getIssue,
   listIssues,
+  reorderIssues,
   updateIssue,
 } from "../controllers/issue.controller.js";
 import { listIssueActivity } from "../controllers/activity.controller.js";
@@ -30,29 +31,39 @@ router.get(
   requireWorkspaceRole("member"),
   listIssues,
 );
+// MUST be registered before `/:workspaceId/issues/:issueRef` — Express matches
+// in registration order, and `reorder` would otherwise be swallowed by the
+// parameterized route.
+router.patch(
+  "/:workspaceId/issues/reorder",
+  workspaceWriteLimiter,
+  authMiddleware,
+  requireWorkspaceRole("member"),
+  reorderIssues,
+);
 router.get(
-  "/:workspaceId/issues/:issueId/activity",
+  "/:workspaceId/issues/:issueRef/activity",
   workspaceReadLimiter,
   authMiddleware,
   requireWorkspaceRole("member"),
   listIssueActivity,
 );
 router.get(
-  "/:workspaceId/issues/:issueId",
+  "/:workspaceId/issues/:issueRef",
   workspaceReadLimiter,
   authMiddleware,
   requireWorkspaceRole("member"),
   getIssue,
 );
 router.patch(
-  "/:workspaceId/issues/:issueId",
+  "/:workspaceId/issues/:issueRef",
   workspaceWriteLimiter,
   authMiddleware,
   requireWorkspaceRole("member"),
   updateIssue,
 );
 router.delete(
-  "/:workspaceId/issues/:issueId",
+  "/:workspaceId/issues/:issueRef",
   workspaceWriteLimiter,
   authMiddleware,
   requireWorkspaceRole("member"),

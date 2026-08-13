@@ -255,12 +255,12 @@ Query params (all optional):
 
 `200` — `{ items: Issue[], total, limit, offset }`, sorted newest first. Each item includes a `labels` array of `{ id, name, color }`.
 
-### GET /workspace/:workspaceId/issues/:issueId
+### GET /workspace/:workspaceId/issues/:issueRef
 `workspaceReadLimiter` · `member`.
 
-`200` — the issue with `creator`, `assignee`, and `labels` (`{ id, name, color }[]`) resolved. `404` if not found in this workspace.
+`:issueRef` is either the issue UUID **or** its per-workspace key (`NB-123`, `NB-456`, …). `200` — the issue with `creator`, `assignee`, and `labels` (`{ id, name, color }[]`) resolved. `404` if not found in this workspace.
 
-### GET /workspace/:workspaceId/issues/:issueId/activity
+### GET /workspace/:workspaceId/issues/:issueRef/activity
 `workspaceReadLimiter` · `member`.
 
 Pagination query params:
@@ -272,15 +272,29 @@ Pagination query params:
 
 `200` — `{ items: ActivityEntry[], total, limit, offset }`, newest first (stable tiebreak on `id`). Each entry: `{ id, issueId, action, meta, createdAt, user: { id, name } }`. Actions: `created` · `updated` · `status_changed` · `assigned` (`{ from, to }`) · `unassigned` (`{ from, to: null }`) · `label_added` / `label_removed` (`{ labelId, labelName }`). `404` if the issue is not in this workspace.
 
-### PATCH /workspace/:workspaceId/issues/:issueId
+### PATCH /workspace/:workspaceId/issues/:issueRef
 `workspaceWriteLimiter` · `member`.
 
 Partial update — any of `title`, `description`, `status`, `priority`, `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries: `status_changed`, `assigned`, `unassigned` (when the assignee is removed), `updated`, and `label_added` / `label_removed` with `{ labelId, labelName }` meta.
 
-### DELETE /workspace/:workspaceId/issues/:issueId
+### DELETE /workspace/:workspaceId/issues/:issueRef
 `workspaceWriteLimiter` · `member`.
 
 `200` on success; `404` if not found.
+
+### PATCH /workspace/:workspaceId/issues/reorder
+`workspaceWriteLimiter` · `member`.
+
+Reorders issues within one status column. **Must be requested at `/issues/reorder`** (the literal segment wins over `:issueRef` because this route is registered first). Request body:
+
+```json
+{
+  "status": "todo",
+  "orderedIds": ["uuid-a", "uuid-b", "uuid-c"]
+}
+```
+
+`orderedIds` lists every issue of that status, in the order the client wants them. Each position is rewritten from its index in the list (issues not in the list keep their position). `200` on success; `400` if the status is invalid or an id isn't a UUID; `404` if an issue in the list doesn't belong to the workspace. `position` is a per-status column integer — duplicates are tolerated (list ordering breaks ties with `createdAt DESC`), and a full-column reorder normalizes them.
 
 ## Labels
 
@@ -319,6 +333,45 @@ Partial update — `name` and/or `color`. `200` on success; `404` if not found; 
 
 Deletes the label and its `issue_labels` rows (manual cascade, no transactions). `200` on success; `404` if not found.
 
+## Comments
+
+Mounted at `/workspace/:workspaceId/issues/:issueRef/comments`. All require `member`. Replies are single-level (Linear-style): a reply to a reply collapses onto the root comment, so `parentCommentId` only ever points at a top-level comment. Deleting a root comment also deletes its replies (manual cascade, no transactions — children are restored if the parent delete fails).
+
+### GET /workspace/:workspaceId/issues/:issueRef/comments
+`workspaceReadLimiter` · `member`.
+
+Pagination query params:
+
+| Param | Type | Notes |
+|---|---|---|
+| `limit` | int 1–100 | default `50` |
+| `offset` | int ≥ 0 | default `0` |
+
+`200` — `{ items: Comment[], total, limit, offset }`, oldest first (stable tiebreak on `id`) so the client can build a flat thread. Each item: `{ id, issueId, authorId, body, parentCommentId, createdAt, updatedAt, author: { id, name } }`. `parentCommentId` is `null` for top-level comments. `404` if the issue is not in this workspace.
+
+### POST /workspace/:workspaceId/issues/:issueRef/comments
+`workspaceWriteLimiter` · `member`.
+
+```json
+{ "body": "Shipping in v2", "parentCommentId": null }
+```
+
+`body`: 1–1000 chars (trimmed). `parentCommentId` optional; when given it must be a comment on the same issue, and replies-to-replies are normalized to the root. `201` — the created comment with `author` resolved; also emits `comment.created`. `400` if the parent is invalid; `404` if the issue is not in this workspace.
+
+### PATCH /workspace/:workspaceId/issues/:issueRef/comments/:commentId
+`workspaceWriteLimiter` · `member`.
+
+```json
+{ "body": "Shipping in v2.1" }
+```
+
+Only the author can edit. `200` — the updated comment with `author` resolved; emits `comment.updated`. `403` for non-authors; `404` if the comment or issue is not in this workspace.
+
+### DELETE /workspace/:workspaceId/issues/:issueRef/comments/:commentId
+`workspaceWriteLimiter` · `member`.
+
+The author or an admin can delete. Deleting a root comment removes its replies too. `200` — the deleted comment plus `deletedCommentIds: string[]` (the comment and any replies); emits `comment.deleted`. `403` for non-author/non-admin; `404` if not found.
+
 ## Realtime events
 
 WebSocket endpoint: `ws://<api-host>/` (upgrade on the same HTTP server; any path is accepted, the dashboard connects to `/ws`). The handshake authenticates via the `accessToken` httpOnly cookie and rejects requests whose `Origin` is not in `WEB_APP_ORIGIN` (CSWSH protection) — so the dashboard's origin (dev: `http://localhost:3003`, served through the Vite proxy) must be listed there for realtime to work.
@@ -338,6 +391,9 @@ Server → client events arrive as `{ "type": "<event type>", "data": {...} }` �
 | `issue.created` | issue created | issue row | broadcast |
 | `issue.updated` | issue updated (incl. status/assignee/labels) | issue row | broadcast |
 | `issue.deleted` | issue deleted | deleted issue row | broadcast |
+| `comment.created` | comment created | comment row with `author` | broadcast |
+| `comment.updated` | comment updated | comment row with `author` | broadcast |
+| `comment.deleted` | comment deleted | deleted comment row + `deletedCommentIds` | broadcast |
 | `label.created` | label created | label row | broadcast |
 | `label.updated` | label updated | label row | broadcast |
 | `label.deleted` | label deleted | deleted label row | broadcast |

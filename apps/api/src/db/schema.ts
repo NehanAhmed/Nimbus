@@ -9,6 +9,8 @@ import {
   check,
   jsonb,
   boolean,
+  integer,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { AuthTokenType } from "@nimbus/types/constants.js";
@@ -97,28 +99,61 @@ export const workspaceInvites = pgTable("workspace_invites", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const issues = pgTable("issues", {
-  id: uuid("id").defaultRandom().primaryKey(),
+export const issues = pgTable(
+  "issues",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id)
+      .notNull(),
+    // Human-readable per-workspace sequence, surfaced as `NB-123`. The column,
+    // its unique index, and the backfill for pre-existing rows all live in the
+    // `20260813065525_handy_forgotten_one` migration (which also seeds the
+    // workspace_counters table). Never let drizzle-kit push recreate it.
+    number: integer("number").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    status: text("status", { enum: ["todo", "in_progress", "in_review", "done"] })
+      .notNull()
+      .default("todo"),
+    priority: text("priority", {
+      enum: ["none", "low", "medium", "high", "urgent"],
+    })
+      .notNull()
+      .default("none"),
+    // Manual ordering within a status column. Default 0 keeps pre-existing rows
+    // stable (they fall back to `createdAt` ordering) until a reorder runs.
+    position: integer("position").notNull().default(0),
+    assigneeId: uuid("assignee_id").references(() => usersTable.id),
+    createdById: uuid("created_by_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    searchVector: text("search_vector"), // tsvector generated column — see migrations/manual_search_vector.sql; drizzle-kit push would revert it to text, so never regenerate this column from this schema
+  },
+  (t) => ({
+    workspaceNumberIdx: uniqueIndex("issues_workspace_number_idx").on(
+      t.workspaceId,
+      t.number,
+    ),
+    statusPositionIdx: index("issues_status_position_idx").on(
+      t.status,
+      t.position,
+    ),
+  }),
+);
+
+/**
+ * Per-workspace counters for sequentially-issued issue numbers. A row is
+ * created lazily on first use; `nextIssueNumber` atomically increments it via
+ * `UPDATE ... RETURNING` so concurrent creates never collide.
+ */
+export const workspaceCounters = pgTable("workspace_counters", {
   workspaceId: uuid("workspace_id")
     .references(() => workspaces.id)
-    .notNull(),
-  title: text("title").notNull(),
-  description: text("description"),
-  status: text("status", { enum: ["todo", "in_progress", "in_review", "done"] })
-    .notNull()
-    .default("todo"),
-  priority: text("priority", {
-    enum: ["none", "low", "medium", "high", "urgent"],
-  })
-    .notNull()
-    .default("none"),
-  assigneeId: uuid("assignee_id").references(() => usersTable.id),
-  createdById: uuid("created_by_id")
-    .references(() => usersTable.id)
-    .notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-  searchVector: text("search_vector"), // tsvector generated column — see migrations/manual_search_vector.sql; drizzle-kit push would revert it to text, so never regenerate this column from this schema
+    .primaryKey(),
+  lastIssueNumber: integer("last_issue_number").notNull().default(0),
 });
 
 export const labels = pgTable(
@@ -174,5 +209,40 @@ export const activityLog = pgTable(
       "activity_log_action_check",
       sql`${t.action} in ('created', 'updated', 'status_changed', 'assigned', 'unassigned', 'label_added', 'label_removed')`,
     ),
+  }),
+);
+
+/**
+ * Threaded discussion on an issue, separate from the change activity log.
+ * Replies are single-level: a reply to a reply is normalized to the root
+ * comment (`parentCommentId` only ever points at a top-level comment), so the
+ * client can build a flat tree from a linear, `createdAt`-ordered list.
+ */
+export const issueComments = pgTable(
+  "issue_comments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    issueId: uuid("issue_id")
+      .references(() => issues.id)
+      .notNull(),
+    authorId: uuid("author_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    body: text("body").notNull(),
+    parentCommentId: uuid("parent_comment_id").references(
+      (): AnyPgColumn => issueComments.id,
+    ),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => ({
+    issueCreatedIdx: index("issue_comments_issue_created_idx").on(
+      t.issueId,
+      t.createdAt,
+    ),
+    parentIdx: index("issue_comments_parent_idx").on(t.parentCommentId),
   }),
 );

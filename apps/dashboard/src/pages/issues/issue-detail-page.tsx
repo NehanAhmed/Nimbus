@@ -30,6 +30,8 @@ import { useAuth } from "../../features/auth/auth-context";
 import { StatusBadge, statusLabel } from "../../components/issues/status-badge";
 import { PriorityBadge } from "../../components/issues/priority-badge";
 import { LabelBadge } from "../../components/labels/label-badge";
+import { CommentThread } from "../../components/comments/comment-thread";
+import { formatDateTime, formatIssueKey, formatRelativeTime } from "../../lib/format";
 import type { IssueActivityEntry } from "../../features/issues/api/issues-api";
 import { useIssue } from "../../features/issues/queries/use-issue";
 import { useIssueActivity } from "../../features/issues/queries/use-issue-activity";
@@ -125,7 +127,8 @@ export function IssueDetailPage() {
         !isIssueError &&
         !isPending &&
         issue &&
-        workspace && (
+        workspace &&
+        user && (
           <>
             <header className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex flex-col gap-2">
@@ -144,6 +147,9 @@ export function IssueDetailPage() {
                   {issue.title}
                 </h1>
                 <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium tabular-nums text-muted-foreground">
+                    {formatIssueKey(issue.number)}
+                  </span>
                   <StatusBadge status={issue.status} />
                   <PriorityBadge priority={issue.priority} />
                   {issue.labels.length > 0 && (
@@ -185,6 +191,13 @@ export function IssueDetailPage() {
                     )}
                   </CardContent>
                 </Card>
+
+                <CommentThread
+                  workspaceSlug={workspace.slug}
+                  issueId={issue.id}
+                  currentUserId={user.id}
+                  canDeleteOthers={workspace.role === "admin" || workspace.role === "owner"}
+                />
 
                 <ActivityFeed
                   workspaceSlug={workspace.slug}
@@ -439,30 +452,6 @@ function statusLabelForMeta(value: string | null | undefined): string {
     return statusLabel(value);
   }
   return value ?? "unknown";
-}
-
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function formatRelativeTime(value: string): string {
-  const then = new Date(value).getTime();
-  const seconds = Math.round((Date.now() - then) / 1000);
-
-  if (seconds < 60) return "just now";
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return formatDateTime(value);
 }
 
 function IssueDetailSkeleton() {

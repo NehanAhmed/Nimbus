@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { db } from "../db/index.js";
 import {
   activityLog,
+  issueComments,
   issueLabels,
   issues,
   labels,
@@ -10,15 +11,23 @@ import {
 import {
   createIssueSchema,
   issueQuerySchema,
+  reorderIssuesSchema,
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  ISSUE_STATUSES,
+  type IssueStatus,
+} from "@nimbus/types/constants.js";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { getWorkspaceIssue } from "../helpers/issue.helper.js";
+import {
+  getWorkspaceIssueByRef,
+  nextIssueNumber,
+} from "../helpers/issue.helper.js";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { hasRole } from "../helpers/rbac.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
-import { uuidParam } from "../helpers/params.js";
+import { parseIssueRef } from "../helpers/params.js";
 import { logActivities, logActivity } from "../helpers/activity.helper.js";
 import { publishMessage } from "../redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
@@ -41,6 +50,26 @@ const validateWorkspaceLabels = async (
     );
 
   return found.length === uniqueLabelIds.length;
+};
+
+/**
+ * Computes the position for an issue appended to the bottom of a status
+ * column. Duplicate positions are tolerated (list ordering breaks ties with
+ * `createdAt DESC`), and a later reorder normalizes them — so this read is
+ * intentionally not atomic.
+ */
+const nextPositionInColumn = async (
+  workspaceId: string,
+  status: IssueStatus,
+): Promise<number> => {
+  const [row] = await db
+    .select({ max: sql<number>`COALESCE(MAX(${issues.position}), 0)` })
+    .from(issues)
+    .where(
+      and(eq(issues.workspaceId, workspaceId), eq(issues.status, status)),
+    );
+
+  return (row?.max ?? 0) + 1;
 };
 
 export const createIssue = async (req: Request, res: Response) => {
@@ -77,14 +106,21 @@ export const createIssue = async (req: Request, res: Response) => {
     return;
   }
 
+  // Assign the next per-workspace number before inserting so the created row
+  // carries it (and the unique workspace+number index is never at risk).
+  const number = await nextIssueNumber(workspaceId);
+  const position = await nextPositionInColumn(workspaceId, status);
+
   const [issue] = await db
     .insert(issues)
     .values({
       workspaceId,
+      number,
       title,
       description: description ?? null,
       status,
       priority,
+      position,
       assigneeId: assigneeId ?? null,
       createdById,
     })
@@ -202,7 +238,19 @@ export const listIssues = async (req: Request, res: Response) => {
       .select()
       .from(issues)
       .where(and(...filters))
-      .orderBy(desc(issues.createdAt))
+      .orderBy(
+        // Board columns follow the fixed status order; within a column,
+        // persisted `position` wins, with `createdAt DESC` as the tie-break
+        // (and the ordering for pre-reorder rows where every position is 0).
+        sql`CASE ${issues.status} ${sql.join(
+          ISSUE_STATUSES.map(
+            (status, index) => sql`WHEN ${status} THEN ${index}`,
+          ),
+          sql` `,
+        )} END`,
+        asc(issues.position),
+        desc(issues.createdAt),
+      )
       .limit(limit)
       .offset(offset),
     db
@@ -256,12 +304,18 @@ export const listIssues = async (req: Request, res: Response) => {
 
 export const getIssue = async (req: Request, res: Response) => {
   const workspaceId = req.membership!.workspaceId;
-  const issueId = uuidParam(req.params.issueId);
+  const issueRef = parseIssueRef(
+    req.params.issueRef ?? req.params.issueId ?? "",
+  );
 
-  if (!issueId) {
+  if (!issueRef) {
     sendError(res, "Invalid request", 400, {});
     return;
   }
+
+  const issueId =
+    issueRef.kind === "uuid" ? issueRef.id : undefined;
+  const issueNumber = issueRef.kind === "key" ? issueRef.number : undefined;
 
   const assignee = alias(usersTable, "assignee");
   const creator = alias(usersTable, "creator");
@@ -269,6 +323,8 @@ export const getIssue = async (req: Request, res: Response) => {
   const [issue] = await db
     .select({
       id: issues.id,
+      number: issues.number,
+      position: issues.position,
       title: issues.title,
       description: issues.description,
       status: issues.status,
@@ -292,7 +348,12 @@ export const getIssue = async (req: Request, res: Response) => {
     .from(issues)
     .leftJoin(assignee, eq(issues.assigneeId, assignee.id))
     .leftJoin(creator, eq(issues.createdById, creator.id))
-    .where(and(eq(issues.id, issueId), eq(issues.workspaceId, workspaceId)));
+    .where(
+      and(
+        eq(issues.workspaceId, workspaceId),
+        issueId ? eq(issues.id, issueId) : eq(issues.number, issueNumber!),
+      ),
+    );
 
   if (!issue) {
     sendError(res, "Issue not found", 404, {});
@@ -307,7 +368,7 @@ export const getIssue = async (req: Request, res: Response) => {
     })
     .from(issueLabels)
     .innerJoin(labels, eq(issueLabels.labelId, labels.id))
-    .where(eq(issueLabels.issueId, issueId));
+    .where(eq(issueLabels.issueId, issue.id));
 
   sendSuccess(
     res,
@@ -324,20 +385,21 @@ export const updateIssue = async (req: Request, res: Response) => {
   }
 
   const workspaceId = req.membership!.workspaceId;
-  const issueId = uuidParam(req.params.issueId);
+  const issueRef = req.params.issueRef ?? req.params.issueId;
 
-  if (!issueId) {
+  if (!issueRef) {
     sendError(res, "Invalid request", 400, {});
     return;
   }
 
-  const existing = await getWorkspaceIssue(issueId, workspaceId);
+  const existing = await getWorkspaceIssueByRef(issueRef, workspaceId);
 
   if (!existing) {
     sendError(res, "Issue not found", 404, {});
     return;
   }
 
+  const issueId = existing.id;
   const { title, description, status, priority, assigneeId, labelIds } =
     parsed.data;
   const userId = req.user!.id;
@@ -373,6 +435,11 @@ export const updateIssue = async (req: Request, res: Response) => {
   if (status !== undefined) updates.status = status;
   if (priority !== undefined) updates.priority = priority;
   if (assigneeId !== undefined) updates.assigneeId = assigneeId;
+  // Moving to a different column appends the issue to the bottom of the
+  // target column; a later reorder normalizes the sequence.
+  if (status !== undefined && status !== existing.status) {
+    updates.position = await nextPositionInColumn(workspaceId, status);
+  }
 
   const [updated] = await db
     .update(issues)
@@ -512,20 +579,21 @@ export const updateIssue = async (req: Request, res: Response) => {
 
 export const deleteIssue = async (req: Request, res: Response) => {
   const workspaceId = req.membership!.workspaceId;
-  const issueId = uuidParam(req.params.issueId);
+  const issueRef = req.params.issueRef ?? req.params.issueId;
 
-  if (!issueId) {
+  if (!issueRef) {
     sendError(res, "Invalid request", 400, {});
     return;
   }
 
-  const existing = await getWorkspaceIssue(issueId, workspaceId);
+  const existing = await getWorkspaceIssueByRef(issueRef, workspaceId);
 
   if (!existing) {
     sendError(res, "Issue not found", 404, {});
     return;
   }
 
+  const issueId = existing.id;
   const isCreator = existing.createdById === req.user!.id;
   if (!isCreator && !hasRole(req.membership!.role, "admin")) {
     sendError(res, "You do not have permission to delete this issue", 403, {});
@@ -534,6 +602,7 @@ export const deleteIssue = async (req: Request, res: Response) => {
 
   await db.delete(activityLog).where(eq(activityLog.issueId, issueId));
   await db.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
+  await db.delete(issueComments).where(eq(issueComments.issueId, issueId));
 
   const [deleted] = await db
     .delete(issues)
@@ -554,4 +623,112 @@ export const deleteIssue = async (req: Request, res: Response) => {
   });
 
   sendSuccess(res, deleted, "Issue deleted successfully", 200);
+};
+
+/**
+ * Persists a manual ordering for one status column. The request lists the
+ * desired order of issue ids; every listed issue is moved into `status` and
+ * assigned a sequential `position`. Same-status issues omitted by a stale
+ * client (e.g. created between the client's snapshot and this request) are
+ * merged to the tail so no card is ever silently lost.
+ *
+ * The write is a single parameterized `UPDATE ... CASE` — atomic and safe
+ * without transactions (the Neon HTTP driver has none). Ids are validated as
+ * UUIDs by the zod schema and re-checked against the workspace before use, so
+ * nothing user-controlled is ever interpolated into SQL.
+ */
+export const reorderIssues = async (req: Request, res: Response) => {
+  const parsed = reorderIssuesSchema.safeParse(req.body);
+  if (!parsed.success) {
+    sendError(res, "Invalid request body", 400, parsed.error.format());
+    return;
+  }
+
+  const { status, issueIds } = parsed.data;
+  const workspaceId = req.membership!.workspaceId;
+  const uniqueIds = [...new Set(issueIds)];
+
+  if (uniqueIds.length !== issueIds.length) {
+    sendError(res, "Duplicate issue IDs are not allowed", 400, {});
+    return;
+  }
+
+  // Every listed id must belong to the workspace and share the target status's
+  // column semantics — resolve the full set up front in one query.
+  const workspaceRows = await db
+    .select({ id: issues.id, status: issues.status })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.workspaceId, workspaceId),
+        inArray(issues.id, uniqueIds),
+      ),
+    );
+
+  const foundIds = new Set(workspaceRows.map((row) => row.id));
+  const missing = uniqueIds.filter((id) => !foundIds.has(id));
+  if (missing.length > 0) {
+    sendError(res, "One or more issues do not exist in this workspace", 400, {});
+    return;
+  }
+
+  // Current members of the target column, ordered so omitted rows keep a
+  // stable tail. Rows already in the column but not in the request go last,
+  // preserving their relative order; rows from other columns are dropped from
+  // the merge (they were not in this column before the reorder).
+  const columnRows = await db
+    .select({ id: issues.id })
+    .from(issues)
+    .where(
+      and(
+        eq(issues.workspaceId, workspaceId),
+        eq(issues.status, status),
+      ),
+    )
+    .orderBy(asc(issues.position), desc(issues.createdAt));
+
+  const requested = new Set(uniqueIds);
+  const omittedTail = columnRows
+    .filter((row) => !requested.has(row.id))
+    .map((row) => row.id);
+
+  const finalOrder = [...uniqueIds, ...omittedTail];
+  const values = finalOrder.map((id, index) => ({ id, position: index + 1 }));
+
+  await db.execute(sql`
+    UPDATE ${issues}
+    SET
+      ${issues.status} = ${status},
+      ${issues.position} = CASE ${issues.id}
+        ${sql.join(
+          values.map(
+            ({ id, position }) =>
+              sql`WHEN ${id} THEN ${position}`,
+          ),
+          sql` `,
+        )}
+        ELSE ${issues.position}
+      END,
+      ${issues.updatedAt} = NOW()
+    WHERE ${issues.id} IN (${sql.join(values.map(({ id }) => sql`${id}`), sql`, `)})
+  `);
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId,
+    event: {
+      type: "issue.reordered",
+      data: {
+        workspaceId,
+        status,
+        issueIds: finalOrder,
+      },
+    },
+  });
+
+  sendSuccess(
+    res,
+    { status, issueIds: finalOrder },
+    "Issues reordered successfully",
+    200,
+  );
 };

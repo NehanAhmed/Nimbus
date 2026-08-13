@@ -3,15 +3,15 @@ import { db } from "../db/index.js";
 import { activityLog, usersTable } from "../db/schema.js";
 import { activityQuerySchema } from "@nimbus/types/schemas/activity.js";
 import { count, desc, eq } from "drizzle-orm";
-import { getWorkspaceIssue } from "../helpers/issue.helper.js";
+import { getWorkspaceIssueByRef } from "../helpers/issue.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
-import { uuidParam } from "../helpers/params.js";
+import { parseIssueRef } from "../helpers/params.js";
 
 export const listIssueActivity = async (req: Request, res: Response) => {
   const workspaceId = req.membership!.workspaceId;
-  const issueId = uuidParam(req.params.issueId);
+  const issueRef = req.params.issueRef ?? req.params.issueId;
 
-  if (!issueId) {
+  if (!issueRef || !parseIssueRef(issueRef)) {
     sendError(res, "Invalid request", 400, {});
     return;
   }
@@ -22,13 +22,14 @@ export const listIssueActivity = async (req: Request, res: Response) => {
     return;
   }
 
-  const existing = await getWorkspaceIssue(issueId, workspaceId);
+  const existing = await getWorkspaceIssueByRef(issueRef, workspaceId);
 
   if (!existing) {
     sendError(res, "Issue not found", 404, {});
     return;
   }
 
+  const issueId = existing.id;
   const { limit, offset } = parsed.data;
 
   const [rows, totals] = await Promise.all([

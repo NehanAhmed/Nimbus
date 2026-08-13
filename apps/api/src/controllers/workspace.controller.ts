@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { db } from "../db/index.js";
 import {
   activityLog,
+  issueComments,
   issueLabels,
   issues,
   labels,
@@ -295,6 +296,9 @@ export const deleteWorkspace = async (req: Request, res: Response) => {
 
     await db.delete(issueLabels).where(inArray(issueLabels.issueId, issueIds));
     await db.delete(activityLog).where(inArray(activityLog.issueId, issueIds));
+    // Avoid FK violations on `issue_comments` — the column has no ON DELETE
+    // CASCADE, so comment rows must be removed before their issues.
+    await db.delete(issueComments).where(inArray(issueComments.issueId, issueIds));
     await db.delete(issues).where(eq(issues.workspaceId, workspaceId));
     await db.delete(labels).where(eq(labels.workspaceId, workspaceId));
     await db

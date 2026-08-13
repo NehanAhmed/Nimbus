@@ -24,9 +24,13 @@ export const WORKSPACE_EVENTS = [
   "issue.created",
   "issue.updated",
   "issue.deleted",
+  "issue.reordered",
   "label.created",
   "label.updated",
   "label.deleted",
+  "comment.created",
+  "comment.updated",
+  "comment.deleted",
   "member.added",
   "member.removed",
   "member.roleChanged",
@@ -49,6 +53,12 @@ export type IssueAction = (typeof ISSUE_ACTIONS)[number];
 
 export const LABEL_NAME_MAX_LENGTH = 50;
 export const LABEL_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+
+/** Prefix for human-readable issue keys shown as `NB-123`. */
+export const ISSUE_KEY_PREFIX = "NB" as const;
+
+export const COMMENT_MAX_LENGTH = 10000;
+export const COMMENT_MIN_LENGTH = 1;
 
 // One-time email tokens (email verification / password reset). Stored hashed
 // (SHA-256) in the `auth_tokens` table, never as plaintext.
