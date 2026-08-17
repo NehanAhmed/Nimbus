@@ -16,6 +16,8 @@
 
 **Gaps confirmed during the audit:** no comments (only the change activity log), no persisteent issue ordering server-side (board order is visual-only), no due dates/sprints/estimates, no notifications of any kind, no avatars, no invite-by-email, no workspace-level audit log, single active session per user, plain-text fields (no markdown), UUID-only references (no issue numbers), no analytics, no webhooks/integrations, no API versioning.
 
+**Resolved since the audit:** comments (#1), persisted `position` ordering (#2), issue numbers `NB-123` (#3), and watchers + notifications + mentions (#6/#7) are implemented (P0). Remaining work is #4 (markdown) then the P1 batch.
+
 ---
 
 ## 2. Tier 1 — Must-Have (core product completeness)
@@ -36,10 +38,10 @@ Render markdown in titles, descriptions, and comments (with a lightweight editor
 Add files to issues and comments (screenshots for bugs, logs, specs). Requires an object store (Cloudflare R2/S3), presigned upload endpoints, an `issue_attachments` table, thumbnail handling, and strict size/type validation (see the `security-review` skill upload patterns).
 
 ### 6. Issue Watchers + Assignment Notifications
-An `issue_watchers` join table (creator/assignee auto-watch) plus an in-app notification center: `notifications` table, `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`. Optional opt-in email for assignment, mentions, and status changes. Without this, async work never surfaces.
+An `issue_watchers` join table (creator/assignee auto-watch) plus an in-app notification center: `notifications` table, `GET /notifications`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`. Optional opt-in email for assignment, mentions, and status changes. Without this, async work never surfaces. — **Done** (P0): watchers + user-scoped notifications with `assigned | mentioned | status_changed | commented` types, targeted `notification.created` realtime delivery, bell + Watch button in the dashboard.
 
 ### 7. @Mentions in descriptions/comments
-Parse `@name` against workspace members, emit mention notifications, and auto-watch the issue. Pairs with #6 — a mention is the clearest signal that someone's attention is needed.
+Parse `@name` against workspace members, emit mention notifications, and auto-watch the issue. Pairs with #6 — a mention is the clearest signal that someone's attention is needed. — **Done** (P0): server-side mention parsing (case-insensitive, word-boundary) on issue create/update + comment create, emitting `mentioned` notifications and auto-watching.
 
 ### 8. Due Dates + Calendar/Schedule View
 `dueDate` (and optional `startDate`) columns on issues, date filters, overdue highlighting, and a calendar/list schedule view. Issue trackers without deadlines feel like toys.

@@ -24,6 +24,7 @@ import type {
 } from "./event-types";
 import type { IssueComment } from "../comments/api/comments-api";
 import { commentQueryKeys } from "../comments/queries/query-keys";
+import { notificationQueryKeys } from "../notifications/queries/query-keys";
 
 type IssueListCache = InfiniteData<Paginated<IssueSummary>>;
 type CommentListCache = InfiniteData<Paginated<IssueComment>>;
@@ -416,8 +417,15 @@ function commentFromRow(row: CommentRow): IssueComment | undefined {
   };
 }
 
-function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {
-  const slug = resolveSlug(queryClient, row.workspaceId);
+function handleNotificationCreated(queryClient: QueryClient): void {
+  // Notifications are targeted at the current user and carry no issue/workspace
+  // join, so refetch the feed (both "all" and "unread" caches share the badge
+  // count). A new unread item also bumps the bell's badge.
+  queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list() });
+  queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list(true) });
+}
+
+function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {  const slug = resolveSlug(queryClient, row.workspaceId);
   if (!slug) return;
   // The membership row lacks name/email, so a refetch is required.
   queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(slug) });
@@ -572,6 +580,9 @@ export function applyWorkspaceEvent(
       break;
     case "comment.deleted":
       handleCommentDeleted(queryClient, event.data);
+      break;
+    case "notification.created":
+      handleNotificationCreated(queryClient);
       break;
     case "workspace.created":
       handleWorkspaceCreated(queryClient);

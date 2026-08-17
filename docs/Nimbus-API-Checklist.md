@@ -46,6 +46,14 @@
 - [x] `GET/POST /issues/:issueRef/comments`, `PATCH/DELETE /issues/:issueRef/comments/:commentId` with author/admin guards and `comment.created/updated/deleted` realtime events
 - [x] Frontend: comment thread UI on the issue detail page
 
+## Watchers + Notifications + Mentions (#6/#7)
+- [x] `issue_watchers` + `notifications` tables (migration `20260813081355_public_next_avengers`)
+- [x] Auto-watch on create/assign/comment/mention; manual `GET/POST/DELETE /issues/:issueRef/watchers` (+ `/watchers/me`)
+- [x] User-scoped notifications: `GET /notifications` (paginated, `unreadOnly`), `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`
+- [x] Notification types `assigned | mentioned | status_changed | commented` with server-side `@name` mention parsing (case-insensitive, word-boundary); actor never self-notifies; side effects are idempotent + best-effort
+- [x] Realtime: `notification.created` delivered only to the recipient via `targetUserId`
+- [x] Frontend: notification bell (badge + dropdown, mark-read on open, link to issue) in the dashboard header; Watch/Watching button with count on the issue detail page; `notification.created` → cache invalidation
+
 ## Day 14: Polish
 - [x] Empty states, loading states, error handling (skeletons, `Empty` cards, destructive alerts with retry across board/issue/labels pages)
 - [x] Responsive layout pass (board grid `sm:2 / xl:4`, detail layout `lg:grid-cols-[1fr_20rem]`, wrapping header/filter rows)

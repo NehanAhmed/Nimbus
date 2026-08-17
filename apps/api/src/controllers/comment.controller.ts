@@ -17,6 +17,15 @@ import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { parseIssueRef, uuidParam } from "../helpers/params.js";
 import { publishMessage } from "../redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
+import {
+  addWatcher,
+  createNotificationBatch,
+  listWatcherUserIds,
+} from "../helpers/notification.helper.js";
+import {
+  extractMentionedUserIds,
+  getWorkspaceMembers,
+} from "../helpers/mention.helper.js";
 
 const selectCommentAuthor = {
   id: issueComments.id,
@@ -136,6 +145,39 @@ export const createComment = async (req: Request, res: Response) => {
     .from(issueComments)
     .innerJoin(usersTable, eq(issueComments.authorId, usersTable.id))
     .where(eq(issueComments.id, comment.id));
+
+  // Watchers + notifications, best-effort and idempotent: the commenter
+  // auto-watches; every existing watcher (except the author) is notified of
+  // the new comment; anyone @-mentioned in the body is notified too.
+  try {
+    await addWatcher(issue.id, authorId);
+
+    const watcherIds = await listWatcherUserIds(issue.id);
+    await createNotificationBatch({
+      userIds: watcherIds,
+      workspaceId,
+      issueId: issue.id,
+      actorId: authorId,
+      type: "commented",
+    });
+
+    const mentionedIds = extractMentionedUserIds(
+      body,
+      await getWorkspaceMembers(workspaceId),
+      authorId,
+    );
+    if (mentionedIds.length > 0) {
+      await createNotificationBatch({
+        userIds: mentionedIds,
+        workspaceId,
+        issueId: issue.id,
+        actorId: authorId,
+        type: "mentioned",
+      });
+    }
+  } catch (error) {
+    console.error("Failed to emit watcher/notification side effects:", error);
+  }
 
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
     workspaceId,

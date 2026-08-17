@@ -4,6 +4,8 @@ import {
   activityLog,
   issueComments,
   issueLabels,
+  issueWatchers,
+  notifications,
   issues,
   labels,
   usersTable,
@@ -31,6 +33,16 @@ import { parseIssueRef } from "../helpers/params.js";
 import { logActivities, logActivity } from "../helpers/activity.helper.js";
 import { publishMessage } from "../redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
+import {
+  addWatcher,
+  createNotification,
+  createNotificationBatch,
+  listWatcherUserIds,
+} from "../helpers/notification.helper.js";
+import {
+  extractMentionedUserIds,
+  getWorkspaceMembers,
+} from "../helpers/mention.helper.js";
 
 const validateWorkspaceLabels = async (
   workspaceId: string,
@@ -176,6 +188,44 @@ export const createIssue = async (req: Request, res: Response) => {
       from: null,
       to: assigneeId,
     });
+  }
+
+  // Watchers + notifications: the creator and assignee auto-watch; the assignee
+  // is notified, and anyone @-mentioned in the title/description is notified.
+  // All idempotent, best-effort — a notification failure never fails the create.
+  try {
+    await addWatcher(issue.id, createdById);
+    if (assigneeId) await addWatcher(issue.id, assigneeId);
+
+    if (assigneeId && assigneeId !== createdById) {
+      await createNotification({
+        userId: assigneeId,
+        workspaceId,
+        issueId: issue.id,
+        actorId: createdById,
+        type: "assigned",
+      });
+    }
+
+    const mentionText = [title, description ?? ""].join(" ");
+    if (mentionText.trim()) {
+      const mentionedIds = extractMentionedUserIds(
+        mentionText,
+        await getWorkspaceMembers(workspaceId),
+        createdById,
+      );
+      if (mentionedIds.length > 0) {
+        await createNotificationBatch({
+          userIds: mentionedIds,
+          workspaceId,
+          issueId: issue.id,
+          actorId: createdById,
+          type: "mentioned",
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Failed to emit watcher/notification side effects:", error);
   }
 
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
@@ -566,6 +616,61 @@ export const updateIssue = async (req: Request, res: Response) => {
     }
   }
 
+  // Watchers + notifications, best-effort and idempotent:
+  // - a newly-assigned member auto-watches and is notified ("assigned")
+  // - a status change notifies every watcher ("status_changed")
+  // - anyone newly @-mentioned in the title/description is notified
+  try {
+    if (assigneeId !== undefined && assigneeId !== existing.assigneeId) {
+      await addWatcher(issueId, userId);
+      if (assigneeId) {
+        await addWatcher(issueId, assigneeId);
+        if (assigneeId !== userId) {
+          await createNotification({
+            userId: assigneeId,
+            workspaceId,
+            issueId,
+            actorId: userId,
+            type: "assigned",
+          });
+        }
+      }
+    }
+
+    if (status !== undefined && status !== existing.status) {
+      const watcherIds = await listWatcherUserIds(issueId);
+      await createNotificationBatch({
+        userIds: watcherIds,
+        workspaceId,
+        issueId,
+        actorId: userId,
+        type: "status_changed",
+        data: { from: existing.status, to: status },
+      });
+    }
+
+    const nextText = [title ?? existing.title, description ?? existing.description ?? ""].join(" ");
+    const previousText = [existing.title, existing.description ?? ""].join(" ");
+    if (nextText.trim() && nextText !== previousText) {
+      const mentionedIds = extractMentionedUserIds(
+        nextText,
+        await getWorkspaceMembers(workspaceId),
+        userId,
+      );
+      if (mentionedIds.length > 0) {
+        await createNotificationBatch({
+          userIds: mentionedIds,
+          workspaceId,
+          issueId,
+          actorId: userId,
+          type: "mentioned",
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Failed to emit watcher/notification side effects:", error);
+  }
+
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
     workspaceId,
     event: {
@@ -603,6 +708,8 @@ export const deleteIssue = async (req: Request, res: Response) => {
   await db.delete(activityLog).where(eq(activityLog.issueId, issueId));
   await db.delete(issueLabels).where(eq(issueLabels.issueId, issueId));
   await db.delete(issueComments).where(eq(issueComments.issueId, issueId));
+  await db.delete(issueWatchers).where(eq(issueWatchers.issueId, issueId));
+  await db.delete(notifications).where(eq(notifications.issueId, issueId));
 
   const [deleted] = await db
     .delete(issues)

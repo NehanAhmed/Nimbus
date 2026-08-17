@@ -39,6 +39,7 @@ import { useLabels } from "../../features/labels/queries/use-labels";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
 import { useWorkspaceMembers } from "../../features/workspaces/queries/use-workspace-members";
 import { IssueDialog } from "../board/issue-dialog";
+import { WatchButton } from "../../components/issues/watch-button";
 
 /**
  * `/workspaces/:workspaceSlug/issues/:issueId` — a single issue's detail view:
@@ -165,14 +166,20 @@ export function IssueDetailPage() {
                   )}
                 </div>
               </div>
-              <Button
-                variant="pill"
-                size="lg"
-                onClick={() => setDialogOpen(true)}
-              >
-                <PencilIcon className="size-4" aria-hidden="true" />
-                Edit
-              </Button>
+              <div className="flex items-center gap-2">
+                <WatchButton
+                  workspaceSlug={workspace.slug}
+                  issueId={issue.id}
+                />
+                <Button
+                  variant="pill"
+                  size="lg"
+                  onClick={() => setDialogOpen(true)}
+                >
+                  <PencilIcon className="size-4" aria-hidden="true" />
+                  Edit
+                </Button>
+              </div>
             </header>
 
             <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">

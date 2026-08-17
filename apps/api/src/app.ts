@@ -13,6 +13,8 @@ import { generalLimiter } from "./middleware/rate-limiter.js";
 import workspaceRoutes from "./routes/workspace.js";
 import labelRoutes from "./routes/label.js";
 import commentRoutes from "./routes/comment.js";
+import notificationRoutes from "./routes/notification.js";
+import watcherRoutes from "./routes/watcher.js";
 import { sendError } from "./helpers/api.helper.js";
 import { env } from "./config.js";
 
@@ -44,6 +46,8 @@ app.use("/workspace", workspaceRoutes);
 app.use("/workspace", issueRoutes);
 app.use("/workspace", labelRoutes);
 app.use("/workspace", commentRoutes);
+app.use("/workspace", watcherRoutes);
+app.use("/notifications", notificationRoutes);
 
 app.use((req: Request, res: Response) => {
   sendError(res, "Route not found", 404, {});

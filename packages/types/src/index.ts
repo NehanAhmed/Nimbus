@@ -4,6 +4,7 @@ export * from "./schemas/activity.js";
 export * from "./schemas/comment.js";
 export * from "./schemas/issue.js";
 export * from "./schemas/label.js";
+export * from "./schemas/notification.js";
 export * from "./schemas/workspace.js";
 export * from "./types/activity.js";
 export * from "./types/api.js";

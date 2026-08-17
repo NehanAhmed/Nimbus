@@ -372,6 +372,69 @@ Only the author can edit. `200` — the updated comment with `author` resolved; 
 
 The author or an admin can delete. Deleting a root comment removes its replies too. `200` — the deleted comment plus `deletedCommentIds: string[]` (the comment and any replies); emits `comment.deleted`. `403` for non-author/non-admin; `404` if not found.
 
+## Watchers
+
+Mounted at `/workspace/:workspaceId/issues/:issueRef/watchers`. All require `member`. Watching opts a member into `commented`/`status_changed` notifications. Creator, assignee, commenters, and anyone @-mentioned are auto-watched (idempotent, best-effort — notification failures never fail the underlying write); members can also watch/unwatch manually.
+
+### GET /workspace/:workspaceId/issues/:issueRef/watchers
+`workspaceReadLimiter` · `member`.
+
+`200` — `{ items: { id, name }[], watching }` — the watching member names (sorted) plus whether the current member watches. `404` if the issue is not in this workspace.
+
+### GET /workspace/:workspaceId/issues/:issueRef/watchers/me
+`workspaceReadLimiter` · `member`.
+
+`200` — `{ watching: boolean }` for the current member.
+
+### POST /workspace/:workspaceId/issues/:issueRef/watchers
+`workspaceWriteLimiter` · `member`.
+
+Adds the current member as a watcher (idempotent). `200` — `{ watching: true }`. `404` if the issue is not in this workspace.
+
+### DELETE /workspace/:workspaceId/issues/:issueRef/watchers
+`workspaceWriteLimiter` · `member`.
+
+Removes the current member (idempotent). `200` — `{ watching: false }`. `404` if the issue is not in this workspace.
+
+## Notifications
+
+Mounted at `/notifications` (user-scoped — no workspace segment; `authMiddleware` only). Every notification points at an issue, and a `notification.created` realtime event is delivered only to the recipient's sockets via `targetUserId`.
+
+### GET /notifications
+`workspaceReadLimiter` · `auth`.
+
+Query params:
+
+| Param | Type | Notes |
+|---|---|---|
+| `limit` | int 1–100 | default `50` |
+| `offset` | int ≥ 0 | default `0` |
+| `unreadOnly` | `"true"` \| `"false"` | omit for all |
+
+`200` — `{ items: Notification[], total, unreadCount, limit, offset }`, newest first. Each item joins the issue, workspace, and actor: `{ id, type, data, readAt, createdAt, issueId, issueNumber, issueTitle, workspaceId, workspaceSlug, workspaceName, actorId, actorName }`. `type` ∈ `assigned | mentioned | status_changed | commented`; `data` carries type-specific context (e.g. `{ from, to }` for `status_changed`).
+
+### PATCH /notifications/:notificationId/read
+`workspaceWriteLimiter` · `auth`.
+
+Marks one of the current user's notifications read. `200` — `{ id, readAt }`. `404` if the notification does not belong to the user.
+
+### PATCH /notifications/read-all
+`workspaceWriteLimiter` · `auth`.
+
+Marks every unread notification of the current user read. `200` — `null`.
+
+## Notification side effects
+
+Notifications and watchers are emitted as best-effort side effects (each idempotent, wrapped so a failure never fails the primary request):
+
+| Trigger | Auto-watch | Notifications |
+|---|---|---|
+| Issue created | creator, assignee | `assigned` → assignee; `mentioned` → anyone `@name`-mentioned in title/description |
+| Issue updated | newly-assigned member (and the actor) | `assigned` → new assignee; `status_changed` → all watchers (data `{ from, to }`); `mentioned` → anyone newly `@name`-mentioned |
+| Comment created | commenter | `commented` → all watchers; `mentioned` → anyone `@name`-mentioned in the body |
+
+Mentions are matched case-insensitively against workspace member names with word boundaries (so `@alex` never matches `@alexandra`); the actor never notifies themself.
+
 ## Realtime events
 
 WebSocket endpoint: `ws://<api-host>/` (upgrade on the same HTTP server; any path is accepted, the dashboard connects to `/ws`). The handshake authenticates via the `accessToken` httpOnly cookie and rejects requests whose `Origin` is not in `WEB_APP_ORIGIN` (CSWSH protection) — so the dashboard's origin (dev: `http://localhost:3003`, served through the Vite proxy) must be listed there for realtime to work.
@@ -394,6 +457,7 @@ Server → client events arrive as `{ "type": "<event type>", "data": {...} }` �
 | `comment.created` | comment created | comment row with `author` | broadcast |
 | `comment.updated` | comment updated | comment row with `author` | broadcast |
 | `comment.deleted` | comment deleted | deleted comment row + `deletedCommentIds` | broadcast |
+| `notification.created` | a notification inserted for a user | notification row with `actorName` | targeted to the recipient only |
 | `label.created` | label created | label row | broadcast |
 | `label.updated` | label updated | label row | broadcast |
 | `label.deleted` | label deleted | deleted label row | broadcast |

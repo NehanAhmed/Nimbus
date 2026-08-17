@@ -1,6 +1,7 @@
 import type {
   IssuePriority,
   IssueStatus,
+  NotificationType,
   WorkspaceRole,
 } from "@nimbus/types/constants.js";
 import { WORKSPACE_EVENTS } from "@nimbus/types/constants.js";
@@ -71,8 +72,7 @@ export interface CommentRow {
   deletedCommentIds?: string[];
 }
 
-/**
- * The result of a column reorder. `workspaceId` is added by the server so the
+/** The result of a column reorder. `workspaceId` is added by the server so the
  * client can route the event to the right workspace's issue caches; the column
  * ids are the full persisted order for `status`.
  */
@@ -80,6 +80,26 @@ export interface IssueReorderRow {
   workspaceId: string;
   status: IssueStatus;
   issueIds: string[];
+}
+
+/**
+ * A notification row as delivered by realtime events. Always targeted at the
+ * recipient via `targetUserId`, so only the recipient's socket receives it.
+ * `actorName` is resolved server-side so the bell can render without a follow-up
+ * fetch; the client invalidates the notification feed (which joins issue +
+ * workspace + actor) rather than patching this bare row in place.
+ */
+export interface NotificationRow {
+  id: string;
+  userId: string;
+  workspaceId: string;
+  issueId: string;
+  actorId: string | null;
+  actorName: string | null;
+  type: NotificationType;
+  data: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string;
 }
 
 /** Every realtime event, discriminated by `type`. */
@@ -97,6 +117,7 @@ export type WorkspaceEvent =
   | { type: "comment.created"; data: CommentRow }
   | { type: "comment.updated"; data: CommentRow }
   | { type: "comment.deleted"; data: CommentRow }
+  | { type: "notification.created"; data: NotificationRow }
   | { type: "workspace.created"; data: WorkspaceRow }
   | { type: "workspace.updated"; data: WorkspaceRow }
   | { type: "workspace.deleted"; data: WorkspaceRow };
@@ -136,6 +157,8 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
     case "comment.updated":
     case "comment.deleted":
       return isCommentRow(data);
+    case "notification.created":
+      return isNotificationRow(data);
     case "workspace.created":
     case "workspace.updated":
     case "workspace.deleted":
@@ -208,5 +231,17 @@ export function isCommentRow(value: unknown): value is CommentRow {
     typeof value.id === "string" &&
     typeof value.issueId === "string" &&
     typeof value.body === "string"
+  );
+}
+
+export function isNotificationRow(value: unknown): value is NotificationRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.userId === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.issueId === "string" &&
+    typeof value.type === "string" &&
+    typeof value.createdAt === "string"
   );
 }

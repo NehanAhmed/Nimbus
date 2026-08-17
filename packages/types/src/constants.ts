@@ -31,6 +31,7 @@ export const WORKSPACE_EVENTS = [
   "comment.created",
   "comment.updated",
   "comment.deleted",
+  "notification.created",
   "member.added",
   "member.removed",
   "member.roleChanged",
@@ -39,6 +40,14 @@ export const WORKSPACE_EVENTS = [
   "workspace.deleted",
 ] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
+
+export const NOTIFICATION_TYPES = [
+  "assigned",
+  "mentioned",
+  "status_changed",
+  "commented",
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const ISSUE_ACTIONS = [
   "created",

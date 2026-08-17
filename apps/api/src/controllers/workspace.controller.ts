@@ -4,8 +4,10 @@ import {
   activityLog,
   issueComments,
   issueLabels,
+  issueWatchers,
   issues,
   labels,
+  notifications,
   workspaceInvites,
   workspaceMembers,
   workspaces,
@@ -299,6 +301,12 @@ export const deleteWorkspace = async (req: Request, res: Response) => {
     // Avoid FK violations on `issue_comments` — the column has no ON DELETE
     // CASCADE, so comment rows must be removed before their issues.
     await db.delete(issueComments).where(inArray(issueComments.issueId, issueIds));
+    // Notifications and watchers reference issue ids too, so they must be
+    // removed before their issues (FKs have no CASCADE).
+    await db
+      .delete(notifications)
+      .where(eq(notifications.workspaceId, workspaceId));
+    await db.delete(issueWatchers).where(inArray(issueWatchers.issueId, issueIds));
     await db.delete(issues).where(eq(issues.workspaceId, workspaceId));
     await db.delete(labels).where(eq(labels.workspaceId, workspaceId));
     await db

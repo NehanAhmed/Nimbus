@@ -13,7 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { AuthTokenType } from "@nimbus/types/constants.js";
+import type { AuthTokenType, NotificationType } from "@nimbus/types/constants.js";
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -244,5 +244,64 @@ export const issueComments = pgTable(
       t.createdAt,
     ),
     parentIdx: index("issue_comments_parent_idx").on(t.parentCommentId),
+  }),
+);
+
+/**
+ * Users who follow an issue. Creator, assignee, commenters, and anyone @-mentioned
+ * are auto-watched; members can also watch/unwatch manually. Watching is what
+ * opts a member into `commented`/`status_changed` notifications.
+ */
+export const issueWatchers = pgTable(
+  "issue_watchers",
+  {
+    issueId: uuid("issue_id")
+      .references(() => issues.id)
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.issueId, t.userId] }),
+    issueIdx: index("issue_watchers_issue_idx").on(t.issueId),
+  }),
+);
+
+/**
+ * In-app notifications for a single recipient, pointing at an issue. `data`
+ * holds type-specific context (e.g. `{ from, to }` for `status_changed`,
+ * `{ actorName }` for mentions). Rows are created server-side; the client only
+ * reads and marks them read. A `notification.created` realtime event is
+ * delivered to the recipient's sockets (via `targetUserId`).
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id)
+      .notNull(),
+    issueId: uuid("issue_id")
+      .references(() => issues.id)
+      .notNull(),
+    actorId: uuid("actor_id").references(() => usersTable.id),
+    type: text("type", { enum: ["assigned", "mentioned", "status_changed", "commented"] })
+      .$type<NotificationType>()
+      .notNull(),
+    data: jsonb("data"),
+    readAt: timestamp("read_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    userReadIdx: index("notifications_user_read_created_idx").on(
+      t.userId,
+      t.readAt,
+      t.createdAt,
+    ),
   }),
 );
