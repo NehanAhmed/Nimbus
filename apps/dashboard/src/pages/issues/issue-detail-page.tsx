@@ -31,6 +31,7 @@ import { StatusBadge, statusLabel } from "../../components/issues/status-badge";
 import { PriorityBadge } from "../../components/issues/priority-badge";
 import { LabelBadge } from "../../components/labels/label-badge";
 import { CommentThread } from "../../components/comments/comment-thread";
+import { Markdown } from "../../components/markdown/markdown";
 import { formatDateTime, formatIssueKey, formatRelativeTime } from "../../lib/format";
 import type { IssueActivityEntry } from "../../features/issues/api/issues-api";
 import { useIssue } from "../../features/issues/queries/use-issue";
@@ -188,9 +189,7 @@ export function IssueDetailPage() {
                   <CardContent className="flex flex-col gap-2 p-5">
                     <h2 className="text-sm font-medium">Description</h2>
                     {issue.description ? (
-                      <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                        {issue.description}
-                      </p>
+                      <Markdown>{issue.description}</Markdown>
                     ) : (
                       <p className="text-sm text-muted-foreground/70">
                         No description provided.

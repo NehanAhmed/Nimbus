@@ -16,7 +16,7 @@
 
 **Gaps confirmed during the audit:** no comments (only the change activity log), no persisteent issue ordering server-side (board order is visual-only), no due dates/sprints/estimates, no notifications of any kind, no avatars, no invite-by-email, no workspace-level audit log, single active session per user, plain-text fields (no markdown), UUID-only references (no issue numbers), no analytics, no webhooks/integrations, no API versioning.
 
-**Resolved since the audit:** comments (#1), persisted `position` ordering (#2), issue numbers `NB-123` (#3), and watchers + notifications + mentions (#6/#7) are implemented (P0). Remaining work is #4 (markdown) then the P1 batch.
+**Resolved since the audit:** comments (#1), persisted `position` ordering (#2), issue numbers `NB-123` (#3), watchers + notifications + mentions (#6/#7), and markdown rendering + lightweight editor (#4) are implemented (P0). The P0 batch is complete — remaining work is the P1 batch.
 
 ---
 
@@ -32,7 +32,7 @@ The PRD/checklist explicitly notes intra-column reorder is visual-only — there
 Expose human identifiers like `NB-123` derived from a per-workspace sequence (store `number` on the issue, unique per workspace). Accept them in route params alongside UUIDs (like slugs). Cleaner URLs, printable ticket IDs, a professional feel the dashboard can display prominently.
 
 ### 4. Markdown + Rich Text on descriptions/comments
-Render markdown in titles, descriptions, and comments (with a lightweight editor). Replace plain-text DB fields semantics with a markdown-capable renderer on the frontend. Huge usability upgrade over the current plain `<textarea>` content.
+Render markdown in titles, descriptions, and comments (with a lightweight editor). Replace plain-text DB fields semantics with a markdown-capable renderer on the frontend. Huge usability upgrade over the current plain `<textarea>` content. — **Done** (P0): `react-markdown` + `remark-gfm` renderer (safe — raw HTML is escaped) for descriptions and comment bodies, plus a lightweight formatting toolbar (bold/italic/strike/code/link/heading/quote/lists/code-block) in the comment composer and issue dialog. Content stays stored as plain markdown text in the DB; rendering is frontend-only.
 
 ### 5. Attachments / File Uploads
 Add files to issues and comments (screenshots for bugs, logs, specs). Requires an object store (Cloudflare R2/S3), presigned upload endpoints, an `issue_attachments` table, thumbnail handling, and strict size/type validation (see the `security-review` skill upload patterns).
@@ -130,7 +130,7 @@ Prefix routes (`/api/v1/…`), `GET /healthz` (liveness + DB/Redis probe) for lo
 
 ## 5. Suggested Implementation Order
 
-1. **P0 batch** — Comments (#1) → Issue ordering (#2) → Notifications + watchers + mentions (#6/#7) → Markdown (#4). These complete the core loop.
+1. **P0 batch** — Comments (#1) → Issue ordering (#2) → Notifications + watchers + mentions (#6/#7) → Markdown (#4). These complete the core loop. — **Complete.**
 2. **P1 batch** — Due dates (#8) → Sprints + backlog (#9) → Avatars (#12) → Audit log (#10) → Bulk ops (#11).
 3. **P2 batch** — Invite-by-email (#13) → Templates/recurrence (#14) → Estimates/types (#15) → Dependencies (#16) → Saved views (#18) → Analytics (#20) → Export (#17).
 4. **P3 / differentiation** — Webhooks (#23) → Integrations (#24/#25/#26) → 2FA (#22) → Sessions (#21) → Presence (#30) → Command palette (#19).

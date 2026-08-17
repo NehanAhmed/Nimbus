@@ -32,6 +32,7 @@ import type { IssueComment } from "../../features/comments/api/comments-api";
 import { useDeleteComment } from "../../features/comments/queries/use-delete-comment";
 import { useUpdateComment } from "../../features/comments/queries/use-update-comment";
 import { useCreateComment } from "../../features/comments/queries/use-create-comment";
+import { Markdown } from "../markdown/markdown";
 import { CommentComposer } from "./comment-composer";
 
 interface CommentItemProps {
@@ -156,9 +157,7 @@ export function CommentItem({
             onCancel={() => setEditing(false)}
           />
         ) : (
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-            {comment.body}
-          </p>
+          <Markdown compact>{comment.body}</Markdown>
         )}
 
         {!isReply && !editing && (

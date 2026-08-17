@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { createCommentSchema } from "@nimbus/types/schemas/comment.js";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { MarkdownToolbar } from "../markdown/markdown-toolbar";
 
 interface CommentComposerProps {
   /** Placeholder text for the textarea. */
@@ -33,6 +34,7 @@ export function CommentComposer({
 }: CommentComposerProps) {
   const [body, setBody] = useState(initialValue);
   const [error, setError] = useState<string | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,7 +52,9 @@ export function CommentComposer({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
+      <MarkdownToolbar value={body} onChange={setBody} textareaRef={textareaRef} />
       <Textarea
+        ref={textareaRef}
         value={body}
         onChange={(event) => setBody(event.target.value)}
         placeholder={placeholder}

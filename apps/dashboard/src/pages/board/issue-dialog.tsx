@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   ISSUE_PRIORITIES,
@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { MarkdownToolbar } from "../../components/markdown/markdown-toolbar";
 import { Trash2Icon } from "lucide-react";
 import { ApiError } from "../../lib/api";
 import { formatIssueKey } from "../../lib/format";
@@ -95,6 +96,7 @@ export function IssueDialog({
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
 
   const isSubmitting =
     createMutation.isPending ||
@@ -240,8 +242,14 @@ export function IssueDialog({
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="issue-description">Description</Label>
+            <MarkdownToolbar
+              value={description}
+              onChange={setDescription}
+              textareaRef={descriptionRef}
+            />
             <Textarea
               id="issue-description"
+              ref={descriptionRef}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Optional details…"
