@@ -20,4 +20,7 @@ export const issueQueryKeys = {
   /** An issue's activity feed; holds `Paginated<IssueActivityEntry>`. */
   activity: (workspaceSlug: string, issueId: string) =>
     ["workspaces", workspaceSlug, "issues", issueId, "activity"] as const,
+  /** An issue's dependency links; holds `IssueLinkGroups`. */
+  links: (workspaceSlug: string, issueId: string) =>
+    ["workspaces", workspaceSlug, "issues", issueId, "links"] as const,
 };

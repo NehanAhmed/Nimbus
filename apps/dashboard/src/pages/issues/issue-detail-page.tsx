@@ -42,6 +42,10 @@ import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
 import { useWorkspaceMembers } from "../../features/workspaces/queries/use-workspace-members";
 import { IssueDialog } from "../board/issue-dialog";
 import { WatchButton } from "../../components/issues/watch-button";
+import {
+  BlockedBadge,
+  DependenciesPanel,
+} from "../../components/issues/dependencies-panel";
 
 /**
  * `/workspaces/:workspaceSlug/issues/:issueId` — a single issue's detail view:
@@ -156,6 +160,7 @@ export function IssueDetailPage() {
                   <StatusBadge status={issue.status} />
                   <PriorityBadge priority={issue.priority} />
                   <TypeBadge type={issue.type} />
+                  {issue.blocked && <BlockedBadge />}
                   {issue.labels.length > 0 && (
                     <span className="flex flex-wrap gap-1">
                       {issue.labels.map((label) => (
@@ -278,6 +283,15 @@ export function IssueDetailPage() {
                     />
                   </CardContent>
                 </Card>
+
+                <DependenciesPanel
+                  workspaceSlug={workspace.slug}
+                  issueId={issue.id}
+                  currentUserId={user.id}
+                  isManager={
+                    workspace.role === "admin" || workspace.role === "owner"
+                  }
+                />
               </aside>
             </div>
 

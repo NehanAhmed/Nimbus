@@ -13,6 +13,7 @@ import {
   ChevronsUpIcon,
   EqualIcon,
   GaugeIcon,
+  LockIcon,
   MinusIcon,
 } from "lucide-react";
 import type { IssueSummary } from "../../features/issues/api/issues-api";
@@ -87,6 +88,12 @@ export function IssueCardContent({
       <CardContent className="relative flex flex-col gap-2 p-3.5">
         <p className="text-xs font-medium tabular-nums text-muted-foreground">
           {formatIssueKey(issue.number)}
+          {issue.blocked && (
+            <span className="ml-2 inline-flex items-center gap-1 text-destructive">
+              <LockIcon className="size-3" aria-hidden="true" />
+              Blocked
+            </span>
+          )}
         </p>
         <p className="line-clamp-2 text-sm font-medium">{issue.title}</p>
         {issue.labels.length > 0 && (

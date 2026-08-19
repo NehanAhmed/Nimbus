@@ -18,8 +18,11 @@ import type {
   Paginated,
 } from "../issues/api/issues-api";
 import type {
+  IssueLinkAddedRow,
+  IssueLinkRow,
   IssueRow,
   IssueReorderRow,
+  IssueUnblockedRow,
   LabelRow,
   MemberRow,
   SprintIssuesRow,
@@ -360,6 +363,70 @@ function handleIssueReordered(
   if (!slug) return;
   // The persisted column order can't be reconstructed from scalar patches;
   // refetch so every listener's board reconciles to the new positions.
+  invalidateIssueQueries(queryClient, slug);
+}
+
+/** Refetches the links caches for both ends of a link. */
+function invalidateLinkQueries(
+  queryClient: QueryClient,
+  slug: string,
+  sourceIssueId: string,
+  targetIssueId: string,
+): void {
+  queryClient.invalidateQueries({
+    queryKey: issueQueryKeys.links(slug, sourceIssueId),
+  });
+  queryClient.invalidateQueries({
+    queryKey: issueQueryKeys.links(slug, targetIssueId),
+  });
+}
+
+/**
+ * A link between two issues invalidates both ends' link caches. A `blocks`
+ * link also changes the target's blocked flag, so the issue list/detail
+ * caches are refetched too (the scalar is not patchable — it derives from a
+ * subquery).
+ */
+function handleIssueLinkAdded(
+  queryClient: QueryClient,
+  row: IssueLinkAddedRow,
+): void {
+  const slug = resolveSlug(queryClient, row.link.workspaceId);
+  if (!slug) return;
+
+  invalidateLinkQueries(
+    queryClient,
+    slug,
+    row.link.sourceIssueId,
+    row.link.targetIssueId,
+  );
+
+  if (row.link.type === "blocks") {
+    invalidateIssueQueries(queryClient, slug);
+  }
+}
+
+function handleIssueLinkRemoved(
+  queryClient: QueryClient,
+  row: IssueLinkRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  invalidateLinkQueries(queryClient, slug, row.sourceIssueId, row.targetIssueId);
+}
+
+/**
+ * A `blocks` link was removed; the target issue's blocked flag changed. The
+ * payload carries the recomputed `blocked`, which is not patchable (it's a
+ * derived subquery), so the issue list/detail caches are refetched.
+ */
+function handleIssueUnblocked(
+  queryClient: QueryClient,
+  row: IssueUnblockedRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
   invalidateIssueQueries(queryClient, slug);
 }
 
@@ -810,6 +877,15 @@ export function applyWorkspaceEvent(
       break;
     case "template.applied":
       handleTemplateApplied(queryClient, event.data);
+      break;
+    case "issue.link.added":
+      handleIssueLinkAdded(queryClient, event.data);
+      break;
+    case "issue.link.removed":
+      handleIssueLinkRemoved(queryClient, event.data);
+      break;
+    case "issue.unblocked":
+      handleIssueUnblocked(queryClient, event.data);
       break;
     case "workspace.created":
       handleWorkspaceCreated(queryClient);

@@ -29,6 +29,20 @@ export const ISSUE_TYPES = [
 ] as const;
 export type IssueType = (typeof ISSUE_TYPES)[number];
 
+/**
+ * Link types between issues (roadmap #16). `blocked_by` is the canonical
+ * author-facing form; the API normalizes it into a reversed `blocks` row so
+ * `issue_links.type` only ever stores `blocks | related | duplicates`. A
+ * `blocks` row is what drives the "blocked" flag on the target issue.
+ */
+export const ISSUE_LINK_TYPES = [
+  "blocked_by",
+  "blocks",
+  "related",
+  "duplicates",
+] as const;
+export type IssueLinkType = (typeof ISSUE_LINK_TYPES)[number];
+
 /** Inclusive bounds for an issue's estimate, in story points. */
 export const ESTIMATE_MIN = 0;
 export const ESTIMATE_MAX = 100;
@@ -60,6 +74,9 @@ export const WORKSPACE_EVENTS = [
   "template.updated",
   "template.deleted",
   "template.applied",
+  "issue.link.added",
+  "issue.link.removed",
+  "issue.unblocked",
 ] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
 

@@ -170,6 +170,37 @@ export interface TemplateAppliedRow {
   issue: IssueRow;
 }
 
+/**
+ * A single link row as delivered by `issue.link.added` / `issue.link.removed`.
+ * `type` only ever stores `blocks | related | duplicates` (the API normalizes
+ * the author-facing `blocked_by` into a reversed `blocks` row before storing).
+ */
+export interface IssueLinkRow {
+  id: string;
+  workspaceId: string;
+  sourceIssueId: string;
+  targetIssueId: string;
+  type: "blocks" | "related" | "duplicates";
+  createdById?: string;
+  createdAt?: string;
+}
+
+/** The payload of `issue.link.added`: the link plus the two issue summaries. */
+export interface IssueLinkAddedRow {
+  link: IssueLinkRow;
+  issues: {
+    source: { id: string; number: number; title: string } | null;
+    target: { id: string; number: number; title: string } | null;
+  };
+}
+
+/** The payload of `issue.unblocked`: the issue and its recomputed flag. */
+export interface IssueUnblockedRow {
+  workspaceId: string;
+  issueId: string;
+  blocked: boolean;
+}
+
 /** Every realtime event, discriminated by `type`. */
 export type WorkspaceEvent =
   | { type: "issue.created"; data: IssueRow }
@@ -195,6 +226,9 @@ export type WorkspaceEvent =
   | { type: "template.updated"; data: TemplateRow }
   | { type: "template.deleted"; data: TemplateRow }
   | { type: "template.applied"; data: TemplateAppliedRow }
+  | { type: "issue.link.added"; data: IssueLinkAddedRow }
+  | { type: "issue.link.removed"; data: IssueLinkRow }
+  | { type: "issue.unblocked"; data: IssueUnblockedRow }
   | { type: "workspace.created"; data: WorkspaceRow }
   | { type: "workspace.updated"; data: WorkspaceRow }
   | { type: "workspace.deleted"; data: WorkspaceRow };
@@ -249,6 +283,12 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
       return isTemplateRow(data);
     case "template.applied":
       return isTemplateAppliedRow(data);
+    case "issue.link.added":
+      return isIssueLinkAddedRow(data);
+    case "issue.link.removed":
+      return isIssueLinkRow(data);
+    case "issue.unblocked":
+      return isIssueUnblockedRow(data);
     case "workspace.created":
     case "workspace.updated":
     case "workspace.deleted":
@@ -373,5 +413,29 @@ export function isTemplateAppliedRow(value: unknown): value is TemplateAppliedRo
   if (!isRecord(value)) return false;
   return (
     typeof value.templateId === "string" && isIssueRow(value.issue)
+  );
+}
+
+export function isIssueLinkRow(value: unknown): value is IssueLinkRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.workspaceId === "string" &&
+    typeof value.sourceIssueId === "string" &&
+    typeof value.targetIssueId === "string" &&
+    typeof value.type === "string"
+  );
+}
+
+export function isIssueLinkAddedRow(value: unknown): value is IssueLinkAddedRow {
+  if (!isRecord(value)) return false;
+  return isRecord(value.link) && isIssueLinkRow(value.link);
+}
+
+export function isIssueUnblockedRow(value: unknown): value is IssueUnblockedRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.workspaceId === "string" &&
+    typeof value.issueId === "string" &&
+    typeof value.blocked === "boolean"
   );
 }

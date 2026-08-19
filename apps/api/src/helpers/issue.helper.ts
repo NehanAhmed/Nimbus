@@ -1,8 +1,18 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { type AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "../db/index.js";
-import { issues, sprintIssues, workspaceCounters } from "../db/schema.js";
+import { issues, issueLinks, sprintIssues, workspaceCounters } from "../db/schema.js";
 import { parseIssueRef } from "./params.js";
 import type { IssueStatus } from "@nimbus/types/constants.js";
+
+/**
+ * `true` when the issue has at least one incoming `blocks` link (i.e. another
+ * issue is blocking it). Used to flag blocked cards in list/detail responses
+ * and to report the state after a `blocks` link is removed (roadmap #16).
+ * Accepts either a raw UUID string or an `issues.id` column reference.
+ */
+export const isIssueBlocked = (issueId: string | AnyPgColumn) =>
+  sql<boolean>`EXISTS (SELECT 1 FROM ${issueLinks} WHERE ${issueLinks.targetIssueId} = ${issueId} AND ${issueLinks.type} = 'blocks')`;
 
 export const getWorkspaceIssue = async (issueId: string, workspaceId: string) => {
   const [issue] = await db

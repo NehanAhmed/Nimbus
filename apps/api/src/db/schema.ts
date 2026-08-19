@@ -273,6 +273,44 @@ export const sprintIssues = pgTable(
   }),
 );
 
+/**
+ * Directed links between issues (roadmap #16). `type` only ever stores
+ * `blocks | related | duplicates` — the author-facing `blocked_by` form is
+ * normalized server-side into a reversed `blocks` row (the `blocks` row is
+ * what drives the "blocked" flag on the target issue). A `blocks` link must
+ * not introduce a cycle, which the controller guards with a depth-limited BFS.
+ */
+export const issueLinks = pgTable(
+  "issue_links",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .notNull(),
+    sourceIssueId: uuid("source_issue_id")
+      .references(() => issues.id, { onDelete: "cascade" })
+      .notNull(),
+    targetIssueId: uuid("target_issue_id")
+      .references(() => issues.id, { onDelete: "cascade" })
+      .notNull(),
+    type: text("type", { enum: ["blocks", "related", "duplicates"] })
+      .notNull(),
+    createdById: uuid("created_by_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    uniqueLink: uniqueIndex("issue_links_unique_idx").on(
+      t.sourceIssueId,
+      t.targetIssueId,
+      t.type,
+    ),
+    sourceIdx: index("issue_links_source_idx").on(t.workspaceId, t.sourceIssueId),
+    targetIdx: index("issue_links_target_idx").on(t.workspaceId, t.targetIssueId),
+  }),
+);
+
 export const activityLog = pgTable(
   "activity_log",
   {

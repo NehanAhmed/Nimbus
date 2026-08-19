@@ -41,6 +41,8 @@ export interface IssueSummary {
   dueDate: string | null;
   /** The sprint this issue belongs to; null = backlog. */
   sprintId: string | null;
+  /** True when another issue is blocking this one (roadmap #16). */
+  blocked: boolean;
   assigneeId: string | null;
   createdById: string;
   createdAt: string;

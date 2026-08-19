@@ -4,6 +4,7 @@ import {
   activityLog,
   issueComments,
   issueLabels,
+  issueLinks,
   issueWatchers,
   notifications,
   issues,
@@ -19,11 +20,12 @@ import {
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
 import { ISSUE_STATUSES } from "@nimbus/types/constants.js";
-import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
   getIssueSprintId,
   getWorkspaceIssueByRef,
+  isIssueBlocked,
   nextIssueNumber,
   nextPositionInColumn,
 } from "../helpers/issue.helper.js";
@@ -316,6 +318,7 @@ export const listIssues = async (req: Request, res: Response) => {
         type: issues.type,
         estimate: issues.estimate,
         completedAt: issues.completedAt,
+        blocked: isIssueBlocked(issues.id),
         startDate: issues.startDate,
         dueDate: issues.dueDate,
         workspaceId: issues.workspaceId,
@@ -422,6 +425,7 @@ export const getIssue = async (req: Request, res: Response) => {
       type: issues.type,
       estimate: issues.estimate,
       completedAt: issues.completedAt,
+      blocked: isIssueBlocked(issues.id),
       startDate: issues.startDate,
       dueDate: issues.dueDate,
       workspaceId: issues.workspaceId,
@@ -817,6 +821,16 @@ export const deleteIssue = async (req: Request, res: Response) => {
   await db.delete(issueComments).where(eq(issueComments.issueId, issueId));
   await db.delete(issueWatchers).where(eq(issueWatchers.issueId, issueId));
   await db.delete(notifications).where(eq(notifications.issueId, issueId));
+  // Links are cascade-deleted by the FK, but explicit cleanup keeps the
+  // delete path consistent with the other dependent tables (roadmap #16).
+  await db
+    .delete(issueLinks)
+    .where(
+      or(
+        eq(issueLinks.sourceIssueId, issueId),
+        eq(issueLinks.targetIssueId, issueId),
+      ),
+    );
 
   const [deleted] = await db
     .delete(issues)
