@@ -77,6 +77,9 @@ export const WORKSPACE_EVENTS = [
   "issue.link.added",
   "issue.link.removed",
   "issue.unblocked",
+  "view.created",
+  "view.updated",
+  "view.deleted",
 ] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
 

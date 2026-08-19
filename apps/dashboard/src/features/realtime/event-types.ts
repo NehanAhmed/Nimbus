@@ -201,6 +201,22 @@ export interface IssueUnblockedRow {
   blocked: boolean;
 }
 
+/**
+ * A saved-view row as delivered by realtime events, mirroring the API's view
+ * response exactly. `filters` is the raw JSONB object; `shared` views are
+ * visible to every member, private ones only to `ownerId`.
+ */
+export interface SavedViewRow {
+  id: string;
+  workspaceId: string;
+  ownerId: string;
+  name: string;
+  filters: Record<string, unknown>;
+  shared: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Every realtime event, discriminated by `type`. */
 export type WorkspaceEvent =
   | { type: "issue.created"; data: IssueRow }
@@ -229,6 +245,9 @@ export type WorkspaceEvent =
   | { type: "issue.link.added"; data: IssueLinkAddedRow }
   | { type: "issue.link.removed"; data: IssueLinkRow }
   | { type: "issue.unblocked"; data: IssueUnblockedRow }
+  | { type: "view.created"; data: SavedViewRow }
+  | { type: "view.updated"; data: SavedViewRow }
+  | { type: "view.deleted"; data: SavedViewRow }
   | { type: "workspace.created"; data: WorkspaceRow }
   | { type: "workspace.updated"; data: WorkspaceRow }
   | { type: "workspace.deleted"; data: WorkspaceRow };
@@ -289,6 +308,10 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
       return isIssueLinkRow(data);
     case "issue.unblocked":
       return isIssueUnblockedRow(data);
+    case "view.created":
+    case "view.updated":
+    case "view.deleted":
+      return isSavedViewRow(data);
     case "workspace.created":
     case "workspace.updated":
     case "workspace.deleted":
@@ -437,5 +460,17 @@ export function isIssueUnblockedRow(value: unknown): value is IssueUnblockedRow 
     typeof value.workspaceId === "string" &&
     typeof value.issueId === "string" &&
     typeof value.blocked === "boolean"
+  );
+}
+
+export function isSavedViewRow(value: unknown): value is SavedViewRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.ownerId === "string" &&
+    typeof value.name === "string" &&
+    isRecord(value.filters) &&
+    typeof value.shared === "boolean"
   );
 }

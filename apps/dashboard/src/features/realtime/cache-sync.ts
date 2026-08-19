@@ -32,10 +32,13 @@ import type {
   WorkspaceEvent,
   WorkspaceRow,
   CommentRow,
+  SavedViewRow,
 } from "./event-types";
 import type { IssueComment } from "../comments/api/comments-api";
 import { commentQueryKeys } from "../comments/queries/query-keys";
 import { notificationQueryKeys } from "../notifications/queries/query-keys";
+import { viewQueryKeys } from "../views/queries/query-keys";
+import type { SavedView } from "../views/api/views-api";
 
 type IssueListCache = InfiniteData<Paginated<IssueSummary>>;
 type CommentListCache = InfiniteData<Paginated<IssueComment>>;
@@ -692,7 +695,8 @@ function templateFromRow(row: TemplateRow): IssueTemplate {
   };
 }
 
-function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {  const slug = resolveSlug(queryClient, row.workspaceId);
+function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
   if (!slug) return;
   // The membership row lacks name/email, so a refetch is required.
   queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.members(slug) });
@@ -704,6 +708,62 @@ function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {  co
   if (row.userId === getCurrentUserId(queryClient)) {
     queryClient.invalidateQueries({ queryKey: workspaceQueryKeys.list });
   }
+}
+
+function handleViewCreated(
+  queryClient: QueryClient,
+  row: SavedViewRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<SavedView[]>(
+    viewQueryKeys.list(slug),
+    (old) => upsertView(old, viewFromRow(row)),
+  );
+}
+
+function handleViewUpdated(
+  queryClient: QueryClient,
+  row: SavedViewRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<SavedView[]>(
+    viewQueryKeys.list(slug),
+    (old) => upsertView(old, viewFromRow(row)),
+  );
+}
+
+function handleViewDeleted(
+  queryClient: QueryClient,
+  row: SavedViewRow,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<SavedView[]>(
+    viewQueryKeys.list(slug),
+    (old) => old?.filter((view) => view.id !== row.id),
+  );
+}
+
+/** Upserts a view into the list, keeping it name-sorted. */
+function upsertView(list: SavedView[] | undefined, view: SavedView): SavedView[] {
+  const next = list ? [...list.filter((item) => item.id !== view.id), view] : [view];
+  return next.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Builds a `SavedView` from a realtime row (the API shape already matches). */
+function viewFromRow(row: SavedViewRow): SavedView {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    ownerId: row.ownerId,
+    name: row.name,
+    filters: row.filters,
+    shared: row.shared,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function handleMemberRoleChanged(queryClient: QueryClient, row: MemberRow): void {
@@ -886,6 +946,15 @@ export function applyWorkspaceEvent(
       break;
     case "issue.unblocked":
       handleIssueUnblocked(queryClient, event.data);
+      break;
+    case "view.created":
+      handleViewCreated(queryClient, event.data);
+      break;
+    case "view.updated":
+      handleViewUpdated(queryClient, event.data);
+      break;
+    case "view.deleted":
+      handleViewDeleted(queryClient, event.data);
       break;
     case "workspace.created":
       handleWorkspaceCreated(queryClient);

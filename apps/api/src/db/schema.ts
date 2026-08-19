@@ -526,3 +526,45 @@ export const issueTemplates = pgTable(
     nextRunIdx: index("issue_templates_next_run_idx").on(t.nextRunAt),
   }),
 );
+
+/**
+ * Saved issue-list views (roadmap #18): a named snapshot of board filters.
+ * `filters` is a JSONB object matching `viewFiltersSchema` (status/priority/
+ * type/assignee/label/search/due/estimate) — deliberately WITHOUT a sprint
+ * `scope`, since a saved view is workspace-wide. `shared` views are visible to
+ * every workspace member; private ones only to `ownerId`. One name per owner
+ * per workspace.
+ */
+export const savedViews = pgTable(
+  "saved_views",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .notNull(),
+    ownerId: uuid("owner_id")
+      .references(() => usersTable.id, { onDelete: "cascade" })
+      .notNull(),
+    name: text("name").notNull(),
+    filters: jsonb("filters").$type<Record<string, unknown>>().notNull().default({}),
+    shared: boolean("shared").notNull().default(false),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => ({
+    ownerNameIdx: uniqueIndex("saved_views_owner_name_idx").on(
+      t.workspaceId,
+      t.ownerId,
+      t.name,
+    ),
+    // Shared views are listed for every member; private ones are filtered by
+    // ownerId. This index serves both the list query and the shared-window scan.
+    workspaceSharedIdx: index("saved_views_workspace_shared_idx").on(
+      t.workspaceId,
+      t.shared,
+    ),
+  }),
+);

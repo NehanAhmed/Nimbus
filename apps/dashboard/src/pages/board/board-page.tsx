@@ -16,6 +16,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
+import { useAuth } from "../../features/auth/auth-context";
 import type {
   IssuePriority,
   IssueStatus,
@@ -72,6 +73,8 @@ import { useLabels } from "../../features/labels/queries/use-labels";
 import { useTemplates } from "../../features/templates/queries/use-templates";
 import { useSprints } from "../../features/sprints/queries/use-sprints";
 import { SprintsManager } from "../../features/sprints/components/sprints-manager";
+import { ViewsMenu } from "../../features/views/components/views-menu";
+import type { ViewFilters } from "../../features/views/api/views-api";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
 import { useWorkspaceMembers } from "../../features/workspaces/queries/use-workspace-members";
 import type { BulkIssueAction } from "../../features/issues/api/issues-api";
@@ -88,6 +91,7 @@ import { IssueDialog } from "./issue-dialog";
  */
 export function WorkspaceBoardPage() {
   const { workspaceSlug } = useParams();
+  const { user } = useAuth();
   const {
     data: workspace,
     isPending: isWorkspacePending,
@@ -123,11 +127,33 @@ export function WorkspaceBoardPage() {
 
   const hasActiveFilters = Object.keys(filters).length > 0;
 
+  /** The immediate filter-control state (un-debounced) for saving a view. */
+  const currentControlFilters = useMemo<IssueCacheFilters>(() => {
+    const next: IssueCacheFilters = {};
+    const trimmed = search.trim();
+    if (trimmed) next.search = trimmed;
+    if (priority !== "all") next.priority = priority;
+    if (type !== "all") next.type = type;
+    if (assigneeId !== "all") next.assigneeId = assigneeId;
+    if (labelId !== "all") next.labelId = labelId;
+    return next;
+  }, [search, priority, type, assigneeId, labelId]);
+
   const issuesQuery = useIssues(workspaceSlug, filters);
   const allIssues = useMemo(
     () => issuesQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [issuesQuery.data],
   );
+
+  /** Applies a saved view's filters to the board's filter controls. */
+  function applyViewFilters(viewFilters: ViewFilters) {
+    setSearch(viewFilters.search ?? "");
+    setPriority(viewFilters.priority ?? "all");
+    setType(viewFilters.type ?? "all");
+    setAssigneeId(viewFilters.assigneeId ?? "all");
+    setLabelId(viewFilters.labelId ?? "all");
+    toast.success("View applied");
+  }
 
   /** Scope is a client-side filter over the fetched set. */
   const scopedIssues = useMemo(() => {
@@ -448,6 +474,17 @@ export function WorkspaceBoardPage() {
               <CalendarRangeIcon className="size-4" aria-hidden="true" />
               Sprints
             </Button>
+            {workspace && user && (
+              <ViewsMenu
+                workspaceSlug={workspace.slug}
+                currentFilters={currentControlFilters}
+                onApply={applyViewFilters}
+                currentUserId={user.id}
+                isManager={
+                  workspace.role === "admin" || workspace.role === "owner"
+                }
+              />
+            )}
           </div>
 
           {issuesQuery.isError && (
