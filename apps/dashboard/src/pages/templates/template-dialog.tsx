@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   ISSUE_PRIORITIES,
+  ISSUE_TYPES,
   RECURRENCE_FREQUENCIES,
   type IssuePriority,
+  type IssueType,
   type RecurrenceFrequency,
 } from "@nimbus/types/constants.js";
 import {
@@ -71,6 +73,9 @@ export function TemplateDialog({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState<IssuePriority>("none");
+  const [type, setType] = useState<IssueType>("task");
+  /** Estimate as a free-text string; `""` = unestimated / clear. */
+  const [estimate, setEstimate] = useState("");
   const [assigneeId, setAssigneeId] = useState<string>("unassigned");
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   const [recurrence, setRecurrence] =
@@ -87,6 +92,12 @@ export function TemplateDialog({
       setTitle(template?.title ?? "");
       setDescription(template?.description ?? "");
       setPriority(template?.priority ?? "none");
+      setType(template?.type ?? "task");
+      setEstimate(
+        template?.estimate === null || template?.estimate === undefined
+          ? ""
+          : String(template.estimate),
+      );
       setAssigneeId(template?.assigneeId ?? "unassigned");
       setSelectedLabelIds(template?.labelIds ?? []);
       setRecurrence(template?.recurrence ?? "none");
@@ -117,6 +128,16 @@ export function TemplateDialog({
               : null
             : undefined,
         priority: priority !== template.priority ? priority : undefined,
+        type: type !== template.type ? type : undefined,
+        estimate:
+          estimate !==
+          (template.estimate === null || template.estimate === undefined
+            ? ""
+            : String(template.estimate))
+            ? estimate === ""
+              ? null
+              : Number(estimate)
+            : undefined,
         assigneeId:
           assigneeId === "unassigned"
             ? template.assigneeId === null
@@ -157,6 +178,8 @@ export function TemplateDialog({
       title,
       description: description.trim() ? description : null,
       priority,
+      type,
+      estimate: estimate.trim() === "" ? null : Number(estimate),
       assigneeId: assigneeId === "unassigned" ? null : assigneeId,
       labelIds: selectedLabelIds.length > 0 ? selectedLabelIds : undefined,
       recurrence,
@@ -270,6 +293,39 @@ export function TemplateDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Type</Label>
+              <Select
+                value={type}
+                onValueChange={(value) => setType(value as IssueType)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ISSUE_TYPES.map((item) => (
+                    <SelectItem key={item} value={item} className="capitalize">
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Estimate (points)</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                value={estimate}
+                onChange={(event) => setEstimate(event.target.value)}
+                placeholder="Unestimated"
+                aria-label="Estimate in story points"
+              />
             </div>
 
             <div className="flex flex-col gap-2">

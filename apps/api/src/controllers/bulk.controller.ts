@@ -15,6 +15,7 @@ import { bulkIssuesSchema } from "@nimbus/types/schemas/issue.js";
 import {
   type IssuePriority,
   type IssueStatus,
+  type IssueType,
 } from "@nimbus/types/constants.js";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
@@ -43,6 +44,9 @@ const issueColumns = {
   description: issues.description,
   status: issues.status,
   priority: issues.priority,
+  type: issues.type,
+  estimate: issues.estimate,
+  completedAt: issues.completedAt,
   startDate: issues.startDate,
   dueDate: issues.dueDate,
   assigneeId: issues.assigneeId,
@@ -61,6 +65,9 @@ type BulkIssueRow = {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  type: IssueType;
+  estimate: number | null;
+  completedAt: Date | null;
   startDate: Date | null;
   dueDate: Date | null;
   assigneeId: string | null;
@@ -116,6 +123,10 @@ export const bulkUpdateIssues = async (req: Request, res: Response) => {
       return bulkSetStatus(res, rows, workspaceId, actorId, action.status);
     case "priority":
       return bulkSetPriority(res, rows, workspaceId, actorId, action.priority);
+    case "type":
+      return bulkSetType(res, rows, workspaceId, actorId, action.type);
+    case "estimate":
+      return bulkSetEstimate(res, rows, workspaceId, actorId, action.estimate);
     case "assign":
       return bulkAssign(
         res,
@@ -215,6 +226,7 @@ const bulkSetStatus = async (
         )}
         ELSE ${issues.position}
       END,
+      ${sql.identifier(issues.completedAt.name)} = ${status === "done" ? sql`NOW()` : sql`NULL`},
       ${sql.identifier(issues.updatedAt.name)} = NOW()
     WHERE ${issues.id} IN (${sql.join(changed.map(({ id }) => sql`${id}`), sql`, `)})
   `);
@@ -240,6 +252,7 @@ const bulkSetStatus = async (
           ...row,
           status,
           position: positionById.get(row.id) ?? row.position,
+          completedAt: status === "done" ? now : null,
           updatedAt: now,
         },
       },
@@ -285,6 +298,92 @@ const bulkSetPriority = async (
       event: {
         type: "issue.updated",
         data: { ...row, priority, updatedAt: now },
+      },
+    });
+  }
+
+  sendSuccess(res, { updated: changed.length }, "Issues updated successfully", 200);
+};
+
+const bulkSetType = async (
+  res: Response,
+  rows: BulkIssueRow[],
+  workspaceId: string,
+  actorId: string,
+  type: IssueType,
+) => {
+  const changed = rows.filter((row) => row.type !== type);
+  if (changed.length === 0) {
+    sendSuccess(res, { updated: 0 }, "Issues updated successfully", 200);
+    return;
+  }
+
+  const ids = changed.map((row) => row.id);
+  const now = new Date();
+
+  await db
+    .update(issues)
+    .set({ type, updatedAt: now })
+    .where(and(eq(issues.workspaceId, workspaceId), inArray(issues.id, ids)));
+
+  await logActivities(
+    changed.map((row) => ({
+      issueId: row.id,
+      userId: actorId,
+      action: "updated" as const,
+      meta: { type: { from: row.type, to: type } },
+    })),
+  );
+
+  for (const row of changed) {
+    await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+      workspaceId,
+      event: {
+        type: "issue.updated",
+        data: { ...row, type, updatedAt: now },
+      },
+    });
+  }
+
+  sendSuccess(res, { updated: changed.length }, "Issues updated successfully", 200);
+};
+
+const bulkSetEstimate = async (
+  res: Response,
+  rows: BulkIssueRow[],
+  workspaceId: string,
+  actorId: string,
+  estimate: number | null,
+) => {
+  const changed = rows.filter((row) => row.estimate !== estimate);
+  if (changed.length === 0) {
+    sendSuccess(res, { updated: 0 }, "Issues updated successfully", 200);
+    return;
+  }
+
+  const ids = changed.map((row) => row.id);
+  const now = new Date();
+
+  await db
+    .update(issues)
+    .set({ estimate, updatedAt: now })
+    .where(and(eq(issues.workspaceId, workspaceId), inArray(issues.id, ids)));
+
+  await logActivities(
+    changed.map((row) => ({
+      issueId: row.id,
+      userId: actorId,
+      action: "updated" as const,
+      meta: { estimate: { from: row.estimate, to: estimate } },
+    })),
+  );
+
+  for (const row of changed) {
+    await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+      workspaceId,
+      event: {
+        type: "issue.updated",
+        data: { ...row, estimate, updatedAt: now },
       },
     });
   }

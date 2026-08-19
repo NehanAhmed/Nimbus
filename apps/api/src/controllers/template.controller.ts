@@ -74,7 +74,7 @@ export const createTemplate = async (req: Request, res: Response) => {
     return;
   }
 
-  const { name, title, description, priority, assigneeId, labelIds, recurrence } =
+  const { name, title, description, priority, type, estimate, assigneeId, labelIds, recurrence } =
     parsed.data;
   const workspaceId = req.membership!.workspaceId;
   const createdById = req.user!.id;
@@ -105,6 +105,8 @@ export const createTemplate = async (req: Request, res: Response) => {
         title,
         description: description ?? null,
         priority,
+        type,
+        estimate: estimate ?? null,
         assigneeId: assigneeId ?? null,
         labelIds: uniqueLabelIds,
         recurrence,
@@ -168,6 +170,8 @@ export const updateTemplate = async (req: Request, res: Response) => {
     title,
     description,
     priority,
+    type,
+    estimate,
     assigneeId,
     labelIds,
     recurrence,
@@ -199,6 +203,8 @@ export const updateTemplate = async (req: Request, res: Response) => {
       ...(title !== undefined ? { title } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(priority !== undefined ? { priority } : {}),
+      ...(type !== undefined ? { type } : {}),
+      ...(estimate !== undefined ? { estimate } : {}),
       ...(assigneeId !== undefined ? { assigneeId } : {}),
       ...(labelIds !== undefined
         ? { labelIds: [...new Set(labelIds)] }

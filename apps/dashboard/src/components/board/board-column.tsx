@@ -6,7 +6,7 @@ import {
 import type { IssueStatus } from "@nimbus/types/constants.js";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { PlusIcon } from "lucide-react";
+import { GaugeIcon, PlusIcon } from "lucide-react";
 import type { IssueSummary } from "../../features/issues/api/issues-api";
 import { StatusBadge, statusLabel } from "../issues/status-badge";
 import { DraggableIssueCard } from "./draggable-issue-card";
@@ -46,6 +46,11 @@ export function BoardColumn({
     data: { type: "column", status },
   });
 
+  const estimateTotal = issueIds.reduce((total, issueId) => {
+    const estimate = issuesById.get(issueId)?.estimate;
+    return estimate === null || estimate === undefined ? total : total + estimate;
+  }, 0);
+
   return (
     <section
       ref={setNodeRef}
@@ -57,9 +62,18 @@ export function BoardColumn({
     >
       <div className="flex items-center justify-between px-1">
         <StatusBadge status={status} />
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {issueIds.length}
-        </span>
+        <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
+          {estimateTotal > 0 && (
+            <span
+              className="flex items-center gap-1"
+              aria-label={`${estimateTotal} points estimated`}
+            >
+              <GaugeIcon className="size-3.5" aria-hidden="true" />
+              {estimateTotal}
+            </span>
+          )}
+          <span>{issueIds.length}</span>
+        </div>
       </div>
       <SortableContext items={issueIds} strategy={verticalListSortingStrategy}>
         {issueIds.length === 0 ? (

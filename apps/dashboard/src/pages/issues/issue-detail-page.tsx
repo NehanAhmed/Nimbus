@@ -21,12 +21,14 @@ import {
   ArrowRightLeftIcon,
   CalendarIcon,
   ClockIcon,
+  GaugeIcon,
   PencilIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/auth-context";
 import { StatusBadge, statusLabel } from "../../components/issues/status-badge";
 import { PriorityBadge } from "../../components/issues/priority-badge";
+import { TypeBadge } from "../../components/issues/type-badge";
 import { LabelBadge } from "../../components/labels/label-badge";
 import { CommentThread } from "../../components/comments/comment-thread";
 import { Markdown } from "../../components/markdown/markdown";
@@ -153,6 +155,7 @@ export function IssueDetailPage() {
                   </span>
                   <StatusBadge status={issue.status} />
                   <PriorityBadge priority={issue.priority} />
+                  <TypeBadge type={issue.type} />
                   {issue.labels.length > 0 && (
                     <span className="flex flex-wrap gap-1">
                       {issue.labels.map((label) => (
@@ -219,6 +222,15 @@ export function IssueDetailPage() {
                       label="Assignee"
                       value={
                         issue.assignee ? issue.assignee.name : "Unassigned"
+                      }
+                    />
+                    <MetaRow
+                      icon={GaugeIcon}
+                      label="Estimate"
+                      value={
+                        issue.estimate === null
+                          ? "Unestimated"
+                          : `${issue.estimate} points`
                       }
                     />
                     <MetaRow

@@ -12,12 +12,14 @@ import {
   CalendarIcon,
   ChevronsUpIcon,
   EqualIcon,
+  GaugeIcon,
   MinusIcon,
 } from "lucide-react";
 import type { IssueSummary } from "../../features/issues/api/issues-api";
 import { formatIssueKey } from "../../lib/format";
 import { formatDay, isIssueOverdue } from "../../lib/dates";
 import { LabelBadge } from "../labels/label-badge";
+import { typeLabel } from "./type-badge";
 
 const PRIORITY_ICON: Record<IssuePriority, typeof MinusIcon> = {
   none: MinusIcon,
@@ -100,6 +102,12 @@ export function IssueCardContent({
         )}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
+            <span
+              className="text-xs font-medium text-muted-foreground"
+              aria-label={`Type ${typeLabel(issue.type)}`}
+            >
+              {typeLabel(issue.type)}
+            </span>
             <Badge
               variant="outline"
               className="gap-1 px-1.5 font-normal text-muted-foreground"
@@ -137,6 +145,16 @@ export function IssueCardContent({
               </Badge>
             )}
           </div>
+          {issue.estimate !== null && (
+            <Badge
+              variant="outline"
+              className="gap-1 px-1.5 font-normal text-muted-foreground"
+              aria-label="Estimate"
+            >
+              <GaugeIcon className="size-3" aria-hidden="true" />
+              {issue.estimate}
+            </Badge>
+          )}
           {assigneeName ? (
             <Avatar size="sm">
               {assigneeAvatarUrl && (

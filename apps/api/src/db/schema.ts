@@ -130,6 +130,17 @@ export const issues = pgTable(
     })
       .notNull()
       .default("none"),
+    // Issue type (roadmap #15): bug/task/feature/epic/story. Defaults to "task"
+    // so pre-existing rows and plain creates stay a plain task.
+    type: text("type", { enum: ["bug", "task", "feature", "epic", "story"] })
+      .notNull()
+      .default("task"),
+    // Integer story-point estimate (roadmap #15), 0–100, nullable (unestimated).
+    estimate: integer("estimate"),
+    // Set when the issue transitions to `done`, cleared when it leaves `done`.
+    // Backs cycle-time, velocity, and burndown analytics; null on pre-migration
+    // done rows (analytics falls back to `updatedAt`).
+    completedAt: timestamp("completed_at", { withTimezone: true }),
     // Manual ordering within a status column. Default 0 keeps pre-existing rows
     // stable (they fall back to `createdAt` ordering) until a reorder runs.
     position: integer("position").notNull().default(0),
@@ -155,6 +166,12 @@ export const issues = pgTable(
     statusPositionIdx: index("issues_status_position_idx").on(
       t.status,
       t.position,
+    ),
+    // Filters + analytics (roadmap #15/#20): type and completed-at grouping.
+    typeIdx: index("issues_workspace_type_idx").on(t.workspaceId, t.type),
+    completedAtIdx: index("issues_workspace_completed_idx").on(
+      t.workspaceId,
+      t.completedAt,
     ),
   }),
 );
@@ -419,8 +436,8 @@ export const notifications = pgTable(
  * `next_run_at` is managed exclusively by the scheduler (clients never set it).
  * `labelIds` is a JSONB array of label UUIDs (validated against the workspace
  * before use) — stored inline rather than as a join table since templates are
- * versioned snapshots, not a many-to-many graph. Scope deliberately excludes
- * type/estimate fields until the roadmap's type/estimate feature lands.
+ * versioned snapshots, not a many-to-many graph. `type`/`estimate` are cloned
+ * onto issues created from the template (roadmap #15).
  */
 export const issueTemplates = pgTable(
   "issue_templates",
@@ -437,6 +454,10 @@ export const issueTemplates = pgTable(
     })
       .notNull()
       .default("none"),
+    type: text("type", { enum: ["bug", "task", "feature", "epic", "story"] })
+      .notNull()
+      .default("task"),
+    estimate: integer("estimate"),
     assigneeId: uuid("assignee_id").references(() => usersTable.id),
     labelIds: jsonb("label_ids").$type<string[]>().notNull().default([]),
     recurrence: text("recurrence", {

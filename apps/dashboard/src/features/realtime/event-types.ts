@@ -1,6 +1,7 @@
 import type {
   IssuePriority,
   IssueStatus,
+  IssueType,
   NotificationType,
   RecurrenceFrequency,
   WorkspaceRole,
@@ -25,6 +26,11 @@ export interface IssueRow {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  type: IssueType;
+  /** Integer story points (0–100); null = unestimated. */
+  estimate: number | null;
+  /** When the issue was last completed (status → done); null otherwise. */
+  completedAt: string | null;
   startDate: string | null;
   dueDate: string | null;
   /** The sprint this issue belongs to; null = backlog. */
@@ -147,6 +153,8 @@ export interface TemplateRow {
   title: string;
   description: string | null;
   priority: IssuePriority;
+  type: IssueType;
+  estimate: number | null;
   assigneeId: string | null;
   labelIds: string[];
   recurrence: RecurrenceFrequency;

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import type { IssuePriority, IssueStatus } from "@nimbus/types/constants.js";
-import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "@nimbus/types/constants.js";
+import type { IssuePriority, IssueStatus, IssueType } from "@nimbus/types/constants.js";
+import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TYPES } from "@nimbus/types/constants.js";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -70,6 +71,9 @@ export function BulkActionBar({
   const [priority, setPriority] = useState<IssuePriority | typeof NO_CHANGE>(
     NO_CHANGE,
   );
+  const [type, setType] = useState<IssueType | typeof NO_CHANGE>(NO_CHANGE);
+  /** Free-text estimate input; applied on submit, cleared afterwards. */
+  const [estimate, setEstimate] = useState("");
   const [assignee, setAssignee] = useState<string>(NO_CHANGE);
   const [label, setLabel] = useState<string>(NO_CHANGE);
   const [sprint, setSprint] = useState<string>(NO_CHANGE);
@@ -84,6 +88,19 @@ export function BulkActionBar({
     setPriority(NO_CHANGE);
     if (value === NO_CHANGE) return;
     onApply({ kind: "priority", priority: value as IssuePriority });
+  }
+
+  function pickType(value: string) {
+    setType(NO_CHANGE);
+    if (value === NO_CHANGE) return;
+    onApply({ kind: "type", type: value as IssueType });
+  }
+
+  function submitEstimate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (estimate.trim() === "") return;
+    onApply({ kind: "estimate", estimate: Number(estimate) });
+    setEstimate("");
   }
 
   function pickAssignee(value: string) {
@@ -160,6 +177,38 @@ export function BulkActionBar({
           ))}
         </SelectContent>
       </Select>
+
+      <Select value={type} onValueChange={pickType} disabled={pending}>
+        <SelectTrigger className="w-auto min-w-32" aria-label="Set type">
+          <SelectValue placeholder="Type" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_CHANGE}>No change</SelectItem>
+          {ISSUE_TYPES.map((item) => (
+            <SelectItem key={item} value={item} className="capitalize">
+              {item}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+
+      <form onSubmit={submitEstimate} className="flex items-center gap-1">
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={100}
+          value={estimate}
+          onChange={(event) => setEstimate(event.target.value)}
+          placeholder="Estimate"
+          aria-label="Set estimate in story points"
+          className="w-28"
+          disabled={pending}
+        />
+        <Button type="submit" variant="ghost" size="sm" disabled={pending}>
+          Set
+        </Button>
+      </form>
 
       <Select value={assignee} onValueChange={pickAssignee} disabled={pending}>
         <SelectTrigger className="w-auto min-w-36" aria-label="Set assignee">

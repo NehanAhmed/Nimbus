@@ -155,6 +155,8 @@ export async function createIssueFromTemplate(
       description: template.description,
       status: "todo",
       priority: template.priority,
+      type: template.type,
+      estimate: template.estimate,
       position,
       assigneeId,
       createdById: actorId,

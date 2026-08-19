@@ -16,8 +16,16 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { restrictToWindowEdges } from "@dnd-kit/modifiers";
 import { motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
-import type { IssuePriority, IssueStatus } from "@nimbus/types/constants.js";
-import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "@nimbus/types/constants.js";
+import type {
+  IssuePriority,
+  IssueStatus,
+  IssueType,
+} from "@nimbus/types/constants.js";
+import {
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
+  ISSUE_TYPES,
+} from "@nimbus/types/constants.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,6 +103,7 @@ export function WorkspaceBoardPage() {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 350);
   const [priority, setPriority] = useState<"all" | IssuePriority>("all");
+  const [type, setType] = useState<"all" | IssueType>("all");
   const [assigneeId, setAssigneeId] = useState("all");
   const [labelId, setLabelId] = useState("all");
   /** `"all"`, `"backlog"`, or a sprint id to scope the board. */
@@ -106,10 +115,11 @@ export function WorkspaceBoardPage() {
     const trimmed = debouncedSearch.trim();
     if (trimmed) next.search = trimmed;
     if (priority !== "all") next.priority = priority;
+    if (type !== "all") next.type = type;
     if (assigneeId !== "all") next.assigneeId = assigneeId;
     if (labelId !== "all") next.labelId = labelId;
     return next;
-  }, [debouncedSearch, priority, assigneeId, labelId]);
+  }, [debouncedSearch, priority, type, assigneeId, labelId]);
 
   const hasActiveFilters = Object.keys(filters).length > 0;
 
@@ -226,6 +236,7 @@ export function WorkspaceBoardPage() {
   function resetFilters() {
     setSearch("");
     setPriority("all");
+    setType("all");
     setAssigneeId("all");
     setLabelId("all");
   }
@@ -362,6 +373,22 @@ export function WorkspaceBoardPage() {
               <SelectContent>
                 <SelectItem value="all">All priorities</SelectItem>
                 {ISSUE_PRIORITIES.map((item) => (
+                  <SelectItem key={item} value={item} className="capitalize">
+                    {item}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={type}
+              onValueChange={(value) => setType(value as "all" | IssueType)}
+            >
+              <SelectTrigger className="w-auto min-w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All types</SelectItem>
+                {ISSUE_TYPES.map((item) => (
                   <SelectItem key={item} value={item} className="capitalize">
                     {item}
                   </SelectItem>

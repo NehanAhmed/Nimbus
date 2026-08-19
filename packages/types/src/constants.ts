@@ -20,6 +20,19 @@ export const ISSUE_PRIORITIES = [
 ] as const;
 export type IssuePriority = (typeof ISSUE_PRIORITIES)[number];
 
+export const ISSUE_TYPES = [
+  "bug",
+  "task",
+  "feature",
+  "epic",
+  "story",
+] as const;
+export type IssueType = (typeof ISSUE_TYPES)[number];
+
+/** Inclusive bounds for an issue's estimate, in story points. */
+export const ESTIMATE_MIN = 0;
+export const ESTIMATE_MAX = 100;
+
 export const WORKSPACE_EVENTS = [
   "issue.created",
   "issue.updated",

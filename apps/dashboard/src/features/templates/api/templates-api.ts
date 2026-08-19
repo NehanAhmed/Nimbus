@@ -2,7 +2,7 @@ import {
   createIssueTemplateSchema,
   updateIssueTemplateSchema,
 } from "@nimbus/types/schemas/template.js";
-import type { RecurrenceFrequency } from "@nimbus/types/constants.js";
+import type { IssueType, RecurrenceFrequency } from "@nimbus/types/constants.js";
 import { apiFetch } from "../../../lib/api";
 
 /** A template as returned by the `/workspace/:ref/templates*` endpoints. */
@@ -13,6 +13,9 @@ export interface IssueTemplate {
   title: string;
   description: string | null;
   priority: "none" | "low" | "medium" | "high" | "urgent";
+  type: IssueType;
+  /** Integer story points (0–100); null = unestimated. */
+  estimate: number | null;
   assigneeId: string | null;
   labelIds: string[];
   recurrence: RecurrenceFrequency;
@@ -29,6 +32,8 @@ export interface CreateTemplateInput {
   title: string;
   description?: string | null;
   priority?: "none" | "low" | "medium" | "high" | "urgent";
+  type?: IssueType;
+  estimate?: number | null;
   assigneeId?: string | null;
   labelIds?: string[];
   recurrence?: RecurrenceFrequency;
@@ -40,6 +45,8 @@ export interface UpdateTemplateInput {
   title?: string;
   description?: string | null;
   priority?: "none" | "low" | "medium" | "high" | "urgent";
+  type?: IssueType;
+  estimate?: number | null;
   assigneeId?: string | null;
   labelIds?: string[];
   recurrence?: RecurrenceFrequency;

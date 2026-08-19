@@ -53,11 +53,13 @@ export const createIssue = async (req: Request, res: Response) => {
     return;
   }
 
-  const { title, description, status, priority, assigneeId, labelIds } =
+  const { title, description, status, priority, type, estimate, assigneeId, labelIds } =
     parsed.data;
   const sprintId = parsed.data.sprintId;
   const startDate = parsed.data.startDate ? new Date(parsed.data.startDate) : null;
   const dueDate = parsed.data.dueDate ? new Date(parsed.data.dueDate) : null;
+  // An issue created directly into `done` is recorded as completed on creation.
+  const completedAt = status === "done" ? new Date() : null;
   const workspaceId = req.membership!.workspaceId;
   const createdById = req.user!.id;
 
@@ -108,6 +110,9 @@ export const createIssue = async (req: Request, res: Response) => {
       description: description ?? null,
       status,
       priority,
+      type,
+      estimate: estimate ?? null,
+      completedAt,
       position,
       assigneeId: assigneeId ?? null,
       startDate,
@@ -231,8 +236,18 @@ export const listIssues = async (req: Request, res: Response) => {
     return;
   }
 
-  const { status, priority, assigneeId, labelId, search, limit, offset } =
-    parsed.data;
+  const {
+    status,
+    priority,
+    type,
+    assigneeId,
+    labelId,
+    search,
+    estimateMin,
+    estimateMax,
+    limit,
+    offset,
+  } = parsed.data;
   const dueAfter = parsed.data.dueAfter ? new Date(parsed.data.dueAfter) : undefined;
   const dueBefore = parsed.data.dueBefore ? new Date(parsed.data.dueBefore) : undefined;
   const workspaceId = req.membership!.workspaceId;
@@ -252,6 +267,18 @@ export const listIssues = async (req: Request, res: Response) => {
   }
   if (priority) {
     filters.push(eq(issues.priority, priority));
+  }
+  if (type) {
+    filters.push(eq(issues.type, type));
+  }
+  // Inclusive estimate window; unset estimates never match a range. The
+  // notNull guard is implied by `gte`/`lte` on a nullable column, but kept
+  // explicit so the intent (a range implies "estimated") is obvious.
+  if (estimateMin !== undefined) {
+    filters.push(sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} >= ${estimateMin}`);
+  }
+  if (estimateMax !== undefined) {
+    filters.push(sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} <= ${estimateMax}`);
   }
   if (assigneeId) {
     filters.push(eq(issues.assigneeId, assigneeId));
@@ -286,6 +313,9 @@ export const listIssues = async (req: Request, res: Response) => {
         description: issues.description,
         status: issues.status,
         priority: issues.priority,
+        type: issues.type,
+        estimate: issues.estimate,
+        completedAt: issues.completedAt,
         startDate: issues.startDate,
         dueDate: issues.dueDate,
         workspaceId: issues.workspaceId,
@@ -389,6 +419,9 @@ export const getIssue = async (req: Request, res: Response) => {
       description: issues.description,
       status: issues.status,
       priority: issues.priority,
+      type: issues.type,
+      estimate: issues.estimate,
+      completedAt: issues.completedAt,
       startDate: issues.startDate,
       dueDate: issues.dueDate,
       workspaceId: issues.workspaceId,
@@ -464,8 +497,16 @@ export const updateIssue = async (req: Request, res: Response) => {
   }
 
   const issueId = existing.id;
-  const { title, description, status, priority, assigneeId, labelIds } =
-    parsed.data;
+  const {
+    title,
+    description,
+    status,
+    priority,
+    type,
+    estimate,
+    assigneeId,
+    labelIds,
+  } = parsed.data;
   const startDate = parsed.data.startDate
     ? new Date(parsed.data.startDate)
     : parsed.data.startDate === null
@@ -508,9 +549,16 @@ export const updateIssue = async (req: Request, res: Response) => {
   if (description !== undefined) updates.description = description;
   if (status !== undefined) updates.status = status;
   if (priority !== undefined) updates.priority = priority;
+  if (type !== undefined) updates.type = type;
+  if (estimate !== undefined) updates.estimate = estimate;
   if (assigneeId !== undefined) updates.assigneeId = assigneeId;
   if (startDate !== undefined) updates.startDate = startDate;
   if (dueDate !== undefined) updates.dueDate = dueDate;
+  // `completedAt` lifecycle: entering `done` stamps completion now; leaving
+  // `done` clears it so the issue can be re-completed later. No-op otherwise.
+  if (status !== undefined && status !== existing.status) {
+    updates.completedAt = status === "done" ? new Date() : null;
+  }
   // Moving to a different column appends the issue to the bottom of the
   // target column; a later reorder normalizes the sequence.
   if (status !== undefined && status !== existing.status) {
@@ -551,6 +599,8 @@ export const updateIssue = async (req: Request, res: Response) => {
     (title !== undefined && title !== existing.title) ||
     (description !== undefined && description !== existing.description) ||
     (priority !== undefined && priority !== existing.priority) ||
+    (type !== undefined && type !== existing.type) ||
+    (estimate !== undefined && estimate !== existing.estimate) ||
     (startDate !== undefined && startDate !== null && startDate.getTime() !== existing.startDate?.getTime()) ||
     (dueDate !== undefined && dueDate !== null && dueDate.getTime() !== existing.dueDate?.getTime())
   ) {
@@ -564,6 +614,14 @@ export const updateIssue = async (req: Request, res: Response) => {
       priority:
         priority !== undefined
           ? { from: existing.priority, to: priority }
+          : undefined,
+      type:
+        type !== undefined
+          ? { from: existing.type, to: type }
+          : undefined,
+      estimate:
+        estimate !== undefined
+          ? { from: existing.estimate, to: estimate }
           : undefined,
       startDate:
         startDate !== undefined

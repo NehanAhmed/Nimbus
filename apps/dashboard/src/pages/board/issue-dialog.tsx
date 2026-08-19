@@ -3,8 +3,10 @@ import { toast } from "sonner";
 import {
   ISSUE_PRIORITIES,
   ISSUE_STATUSES,
+  ISSUE_TYPES,
   type IssuePriority,
   type IssueStatus,
+  type IssueType,
 } from "@nimbus/types/constants.js";
 import {
   createIssueSchema,
@@ -106,6 +108,9 @@ export function IssueDialog({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<IssueStatus>("todo");
   const [priority, setPriority] = useState<IssuePriority>("none");
+  const [type, setType] = useState<IssueType>("task");
+  /** Estimate as a free-text string; `""` = unestimated / clear. */
+  const [estimate, setEstimate] = useState("");
   const [assigneeId, setAssigneeId] = useState<string>("unassigned");
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   /** Template preselected as a prefill while creating; `""` = none. */
@@ -131,6 +136,8 @@ export function IssueDialog({
       setDescription(issue?.description ?? "");
       setStatus(issue?.status ?? initialStatus);
       setPriority(issue?.priority ?? "none");
+      setType(issue?.type ?? "task");
+      setEstimate(issue?.estimate === null ? "" : String(issue?.estimate ?? ""));
       setAssigneeId(issue?.assigneeId ?? "unassigned");
       setSelectedLabelIds(issue?.labels.map((label) => label.id) ?? []);
       setStartDate(issue?.startDate ?? null);
@@ -154,6 +161,8 @@ export function IssueDialog({
     setTitle(template.title);
     setDescription(template.description ?? "");
     setPriority(template.priority);
+    setType(template.type);
+    setEstimate(template.estimate === null ? "" : String(template.estimate));
     setAssigneeId(template.assigneeId ?? "unassigned");
     setSelectedLabelIds(template.labelIds);
   }
@@ -174,6 +183,13 @@ export function IssueDialog({
           description !== (issue.description ?? "") ? description : undefined,
         status: status !== issue.status ? status : undefined,
         priority: priority !== issue.priority ? priority : undefined,
+        type: type !== issue.type ? type : undefined,
+        estimate:
+          estimate !== (issue.estimate === null ? "" : String(issue.estimate))
+            ? estimate === ""
+              ? null
+              : Number(estimate)
+            : undefined,
         assigneeId:
           assigneeId === "unassigned"
             ? issue.assigneeId === null
@@ -249,6 +265,8 @@ export function IssueDialog({
       description: description.trim() ? description : null,
       status,
       priority,
+      type,
+      estimate: estimate.trim() === "" ? null : Number(estimate),
       assigneeId: assigneeId === "unassigned" ? null : assigneeId,
       startDate,
       dueDate,
@@ -399,6 +417,39 @@ export function IssueDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Type</Label>
+              <Select
+                value={type}
+                onValueChange={(value) => setType(value as IssueType)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ISSUE_TYPES.map((item) => (
+                    <SelectItem key={item} value={item} className="capitalize">
+                      {item}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Estimate (points)</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                value={estimate}
+                onChange={(event) => setEstimate(event.target.value)}
+                placeholder="Unestimated"
+                aria-label="Estimate in story points"
+              />
             </div>
           </div>
 

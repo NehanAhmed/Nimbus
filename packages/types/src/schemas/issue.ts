@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "../constants.js";
+import {
+  ESTIMATE_MAX,
+  ESTIMATE_MIN,
+  ISSUE_PRIORITIES,
+  ISSUE_STATUSES,
+  ISSUE_TYPES,
+} from "../constants.js";
 
 /**
  * An ISO-8601 datetime for an issue's start/due window. Nullable so a date can
@@ -9,6 +15,19 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "../constants.js";
 const issueDateSchema = z
   .string()
   .datetime({ offset: true, message: "Date must be an ISO-8601 datetime" })
+  .nullable()
+  .optional();
+
+/**
+ * An integer story-point estimate (0–100). Nullable so an estimate can be
+ * explicitly cleared on update; `null` and `undefined` are distinct (clear vs.
+ * leave unchanged).
+ */
+const issueEstimateSchema = z.coerce
+  .number()
+  .int("Estimate must be a whole number")
+  .min(ESTIMATE_MIN, `Estimate must be at least ${ESTIMATE_MIN}`)
+  .max(ESTIMATE_MAX, `Estimate must be at most ${ESTIMATE_MAX}`)
   .nullable()
   .optional();
 
@@ -25,6 +44,8 @@ export const createIssueSchema = z.object({
     .optional(),
   status: z.enum(ISSUE_STATUSES).default("todo"),
   priority: z.enum(ISSUE_PRIORITIES).default("none"),
+  type: z.enum(ISSUE_TYPES).default("task"),
+  estimate: issueEstimateSchema,
   assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
   labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
   // Create directly into a sprint (no-op when absent → backlog).
@@ -48,6 +69,8 @@ export const updateIssueSchema = z
       .optional(),
     status: z.enum(ISSUE_STATUSES).optional(),
     priority: z.enum(ISSUE_PRIORITIES).optional(),
+    type: z.enum(ISSUE_TYPES).optional(),
+    estimate: issueEstimateSchema,
     assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
     labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
     startDate: issueDateSchema,
@@ -60,6 +83,7 @@ export const updateIssueSchema = z
 export const issueQuerySchema = z.object({
   status: z.enum(ISSUE_STATUSES).optional(),
   priority: z.enum(ISSUE_PRIORITIES).optional(),
+  type: z.enum(ISSUE_TYPES).optional(),
   assigneeId: z.string().uuid("Invalid assignee ID").optional(),
   labelId: z.string().uuid("Invalid label ID").optional(),
   search: z
@@ -71,6 +95,10 @@ export const issueQuerySchema = z.object({
   // instant, `dueBefore` keeps issues due on/before it. Combine for a range.
   dueAfter: z.string().datetime({ offset: true }).optional(),
   dueBefore: z.string().datetime({ offset: true }).optional(),
+  // Inclusive estimate window: `estimateMin` keeps issues estimated at/above
+  // it, `estimateMax` at/below it. Unset estimates never match a range.
+  estimateMin: z.coerce.number().int().min(ESTIMATE_MIN).max(ESTIMATE_MAX).optional(),
+  estimateMax: z.coerce.number().int().min(ESTIMATE_MIN).max(ESTIMATE_MAX).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -102,6 +130,11 @@ export const bulkIssuesSchema = z.object({
     }),
     z.object({ kind: z.literal("status"), status: z.enum(ISSUE_STATUSES) }),
     z.object({ kind: z.literal("priority"), priority: z.enum(ISSUE_PRIORITIES) }),
+    z.object({ kind: z.literal("type"), type: z.enum(ISSUE_TYPES) }),
+    z.object({
+      kind: z.literal("estimate"),
+      estimate: z.coerce.number().int().min(ESTIMATE_MIN).max(ESTIMATE_MAX).nullable(),
+    }),
     z.object({
       kind: z.literal("labels"),
       labelIds: z.array(z.string().uuid("Invalid label ID")).max(25),

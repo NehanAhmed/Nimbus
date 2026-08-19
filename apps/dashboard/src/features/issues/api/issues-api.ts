@@ -2,6 +2,7 @@ import type {
   IssueAction,
   IssuePriority,
   IssueStatus,
+  IssueType,
 } from "@nimbus/types/constants.js";
 import {
   bulkIssuesSchema,
@@ -30,6 +31,11 @@ export interface IssueSummary {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  type: IssueType;
+  /** Integer story points (0–100); null = unestimated. */
+  estimate: number | null;
+  /** When the issue was last completed (status → done); null otherwise. */
+  completedAt: string | null;
   /** ISO-8601 timestamps for the planning window; null when unset. */
   startDate: string | null;
   dueDate: string | null;
@@ -74,6 +80,8 @@ export interface IssueActivityMeta {
   title?: { from: string; to: string };
   description?: { from: string | null; to: string | null };
   priority?: { from: IssuePriority; to: IssuePriority };
+  type?: { from: IssueType; to: IssueType };
+  estimate?: { from: number | null; to: number | null };
   startDate?: { from: string | null; to: string | null };
   dueDate?: { from: string | null; to: string | null };
 }
@@ -92,12 +100,16 @@ export interface IssueActivityEntry {
 export interface IssueFilters {
   status?: IssueStatus;
   priority?: IssuePriority;
+  type?: IssueType;
   assigneeId?: string;
   labelId?: string;
   search?: string;
   /** Inclusive due-date window (ISO-8601); pairs with `dueAfter`/`dueBefore`. */
   dueAfter?: string;
   dueBefore?: string;
+  /** Inclusive estimate window (story points); unset estimates never match. */
+  estimateMin?: number;
+  estimateMax?: number;
   limit?: number;
   offset?: number;
 }
@@ -108,6 +120,8 @@ export interface CreateIssueInput {
   description?: string | null;
   status?: IssueStatus;
   priority?: IssuePriority;
+  type?: IssueType;
+  estimate?: number | null;
   assigneeId?: string | null;
   labelIds?: string[];
   /** ISO-8601 or null (explicitly clear). */
@@ -123,6 +137,9 @@ export interface UpdateIssueInput {
   description?: string | null;
   status?: IssueStatus;
   priority?: IssuePriority;
+  type?: IssueType;
+  /** Integer or null (explicitly clear the estimate). */
+  estimate?: number | null;
   assigneeId?: string | null;
   labelIds?: string[];
   startDate?: string | null;
@@ -133,11 +150,14 @@ export interface UpdateIssueInput {
 const FILTER_KEYS = [
   "status",
   "priority",
+  "type",
   "assigneeId",
   "labelId",
   "search",
   "dueAfter",
   "dueBefore",
+  "estimateMin",
+  "estimateMax",
   "limit",
   "offset",
 ] as const;
@@ -267,6 +287,8 @@ export type BulkIssueAction =
   | { kind: "assign"; assigneeId: string | null }
   | { kind: "status"; status: IssueStatus }
   | { kind: "priority"; priority: IssuePriority }
+  | { kind: "type"; type: IssueType }
+  | { kind: "estimate"; estimate: number | null }
   | { kind: "labels"; labelIds: string[] }
   | { kind: "sprint"; sprintId: string | null };
 
