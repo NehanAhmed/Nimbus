@@ -13,6 +13,10 @@ import { closePublisher } from "./redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "./redis/channels.js";
 import type { EventMessage } from "./redis/publisher.js";
 import { closeSubscriber, subscribeToChannel } from "./redis/subscriber.js";
+import {
+  startRecurrenceScheduler,
+  stopRecurrenceScheduler,
+} from "./jobs/recurrence.js";
 
 config({ path: ".env.local" });
 
@@ -53,11 +57,15 @@ server.listen(env.PORT, () => {
       console.error("Failed to parse workspace event:", error);
     }
   });
+  // Recurring templates materialize in-process on a timer; the catch-up pass
+  // inside the start also covers downtime after a restart.
+  startRecurrenceScheduler();
   console.log(`Server is running on port ${env.PORT}`);
 });
 
 const shutdown = (): void => {
   console.log("Shutting down...");
+  stopRecurrenceScheduler();
   void closePublisher();
   void closeSubscriber();
   server.close();

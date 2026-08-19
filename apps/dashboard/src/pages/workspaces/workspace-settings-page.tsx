@@ -27,6 +27,7 @@ import { ApiError } from "../../lib/api";
 import { useDeleteWorkspace } from "../../features/workspaces/queries/use-delete-workspace";
 import { useUpdateWorkspace } from "../../features/workspaces/queries/use-update-workspace";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
+import { WorkspaceAuditLog } from "../../features/workspaces/components/workspace-audit-log";
 
 export function WorkspaceSettingsPage() {
   const { workspaceSlug } = useParams();
@@ -89,6 +90,10 @@ export function WorkspaceSettingsPage() {
                   admin for help.
                 </AlertDescription>
               </Alert>
+            )}
+
+            {(workspace.role === "admin" || workspace.role === "owner") && (
+              <WorkspaceAuditLog workspaceSlug={workspace.slug} />
             )}
 
             {workspace.role === "owner" && (

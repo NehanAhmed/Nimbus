@@ -8,6 +8,8 @@ import {
   notifications,
   issues,
   labels,
+  sprintIssues,
+  sprints,
   usersTable,
 } from "../db/schema.js";
 import {
@@ -16,18 +18,18 @@ import {
   reorderIssuesSchema,
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
-import {
-  ISSUE_STATUSES,
-  type IssueStatus,
-} from "@nimbus/types/constants.js";
-import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { ISSUE_STATUSES } from "@nimbus/types/constants.js";
+import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  getIssueSprintId,
   getWorkspaceIssueByRef,
   nextIssueNumber,
+  nextPositionInColumn,
 } from "../helpers/issue.helper.js";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { hasRole } from "../helpers/rbac.js";
+import { validateWorkspaceLabels } from "../helpers/label.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
 import { parseIssueRef } from "../helpers/params.js";
 import { logActivities, logActivity } from "../helpers/activity.helper.js";
@@ -44,46 +46,6 @@ import {
   getWorkspaceMembers,
 } from "../helpers/mention.helper.js";
 
-const validateWorkspaceLabels = async (
-  workspaceId: string,
-  labelIds: string[],
-): Promise<boolean> => {
-  const uniqueLabelIds = [...new Set(labelIds)];
-  if (uniqueLabelIds.length === 0) return true;
-
-  const found = await db
-    .select({ id: labels.id })
-    .from(labels)
-    .where(
-      and(
-        eq(labels.workspaceId, workspaceId),
-        inArray(labels.id, uniqueLabelIds),
-      ),
-    );
-
-  return found.length === uniqueLabelIds.length;
-};
-
-/**
- * Computes the position for an issue appended to the bottom of a status
- * column. Duplicate positions are tolerated (list ordering breaks ties with
- * `createdAt DESC`), and a later reorder normalizes them — so this read is
- * intentionally not atomic.
- */
-const nextPositionInColumn = async (
-  workspaceId: string,
-  status: IssueStatus,
-): Promise<number> => {
-  const [row] = await db
-    .select({ max: sql<number>`COALESCE(MAX(${issues.position}), 0)` })
-    .from(issues)
-    .where(
-      and(eq(issues.workspaceId, workspaceId), eq(issues.status, status)),
-    );
-
-  return (row?.max ?? 0) + 1;
-};
-
 export const createIssue = async (req: Request, res: Response) => {
   const parsed = createIssueSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -93,6 +55,9 @@ export const createIssue = async (req: Request, res: Response) => {
 
   const { title, description, status, priority, assigneeId, labelIds } =
     parsed.data;
+  const sprintId = parsed.data.sprintId;
+  const startDate = parsed.data.startDate ? new Date(parsed.data.startDate) : null;
+  const dueDate = parsed.data.dueDate ? new Date(parsed.data.dueDate) : null;
   const workspaceId = req.membership!.workspaceId;
   const createdById = req.user!.id;
 
@@ -100,6 +65,17 @@ export const createIssue = async (req: Request, res: Response) => {
     const assignee = await getWorkspaceMembership(assigneeId, workspaceId);
     if (!assignee) {
       sendError(res, "Assignee is not a member of this workspace", 400, {});
+      return;
+    }
+  }
+
+  if (sprintId) {
+    const [sprint] = await db
+      .select({ id: sprints.id })
+      .from(sprints)
+      .where(and(eq(sprints.id, sprintId), eq(sprints.workspaceId, workspaceId)));
+    if (!sprint) {
+      sendError(res, "Sprint not found in this workspace", 400, {});
       return;
     }
   }
@@ -134,6 +110,8 @@ export const createIssue = async (req: Request, res: Response) => {
       priority,
       position,
       assigneeId: assigneeId ?? null,
+      startDate,
+      dueDate,
       createdById,
     })
     .returning();
@@ -152,9 +130,16 @@ export const createIssue = async (req: Request, res: Response) => {
         })),
       );
     }
+    if (sprintId) {
+      await db
+        .insert(sprintIssues)
+        .values({ sprintId, issueId: issue.id })
+        .onConflictDoNothing();
+    }
   } catch (error) {
     console.error("Failed to assign labels to issue:", error);
     await db.delete(issueLabels).where(eq(issueLabels.issueId, issue.id));
+    await db.delete(sprintIssues).where(eq(sprintIssues.issueId, issue.id));
     await db.delete(activityLog).where(eq(activityLog.issueId, issue.id));
     await db.delete(issues).where(eq(issues.id, issue.id));
     sendError(res, "Failed to create issue", 500, {});
@@ -232,11 +217,11 @@ export const createIssue = async (req: Request, res: Response) => {
     workspaceId,
     event: {
       type: "issue.created",
-      data: issue,
+      data: { ...issue, sprintId: sprintId ?? null },
     },
   });
 
-  sendSuccess(res, issue, "Issue created successfully", 201);
+  sendSuccess(res, { ...issue, sprintId: sprintId ?? null }, "Issue created successfully", 201);
 };
 
 export const listIssues = async (req: Request, res: Response) => {
@@ -248,6 +233,8 @@ export const listIssues = async (req: Request, res: Response) => {
 
   const { status, priority, assigneeId, labelId, search, limit, offset } =
     parsed.data;
+  const dueAfter = parsed.data.dueAfter ? new Date(parsed.data.dueAfter) : undefined;
+  const dueBefore = parsed.data.dueBefore ? new Date(parsed.data.dueBefore) : undefined;
   const workspaceId = req.membership!.workspaceId;
 
   if (labelId) {
@@ -276,6 +263,12 @@ export const listIssues = async (req: Request, res: Response) => {
       .where(eq(issueLabels.labelId, labelId));
     filters.push(inArray(issues.id, labeledIssueIds));
   }
+  if (dueAfter) {
+    filters.push(gte(issues.dueDate, dueAfter));
+  }
+  if (dueBefore) {
+    filters.push(lte(issues.dueDate, dueBefore));
+  }
   if (search) {
     const escaped = search.replace(/[\\%_]/g, (m) => `\\${m}`);
     filters.push(
@@ -285,8 +278,25 @@ export const listIssues = async (req: Request, res: Response) => {
 
   const [rows, totals] = await Promise.all([
     db
-      .select()
+      .select({
+        id: issues.id,
+        number: issues.number,
+        position: issues.position,
+        title: issues.title,
+        description: issues.description,
+        status: issues.status,
+        priority: issues.priority,
+        startDate: issues.startDate,
+        dueDate: issues.dueDate,
+        workspaceId: issues.workspaceId,
+        assigneeId: issues.assigneeId,
+        createdById: issues.createdById,
+        createdAt: issues.createdAt,
+        updatedAt: issues.updatedAt,
+        sprintId: sprintIssues.sprintId,
+      })
       .from(issues)
+      .leftJoin(sprintIssues, eq(sprintIssues.issueId, issues.id))
       .where(and(...filters))
       .orderBy(
         // Board columns follow the fixed status order; within a column,
@@ -379,11 +389,14 @@ export const getIssue = async (req: Request, res: Response) => {
       description: issues.description,
       status: issues.status,
       priority: issues.priority,
+      startDate: issues.startDate,
+      dueDate: issues.dueDate,
       workspaceId: issues.workspaceId,
       assigneeId: issues.assigneeId,
       createdById: issues.createdById,
       createdAt: issues.createdAt,
       updatedAt: issues.updatedAt,
+      sprintId: sprintIssues.sprintId,
       assignee: {
         id: assignee.id,
         name: assignee.name,
@@ -398,6 +411,7 @@ export const getIssue = async (req: Request, res: Response) => {
     .from(issues)
     .leftJoin(assignee, eq(issues.assigneeId, assignee.id))
     .leftJoin(creator, eq(issues.createdById, creator.id))
+    .leftJoin(sprintIssues, eq(sprintIssues.issueId, issues.id))
     .where(
       and(
         eq(issues.workspaceId, workspaceId),
@@ -452,6 +466,16 @@ export const updateIssue = async (req: Request, res: Response) => {
   const issueId = existing.id;
   const { title, description, status, priority, assigneeId, labelIds } =
     parsed.data;
+  const startDate = parsed.data.startDate
+    ? new Date(parsed.data.startDate)
+    : parsed.data.startDate === null
+      ? null
+      : undefined;
+  const dueDate = parsed.data.dueDate
+    ? new Date(parsed.data.dueDate)
+    : parsed.data.dueDate === null
+      ? null
+      : undefined;
   const userId = req.user!.id;
 
   if (assigneeId) {
@@ -485,6 +509,8 @@ export const updateIssue = async (req: Request, res: Response) => {
   if (status !== undefined) updates.status = status;
   if (priority !== undefined) updates.priority = priority;
   if (assigneeId !== undefined) updates.assigneeId = assigneeId;
+  if (startDate !== undefined) updates.startDate = startDate;
+  if (dueDate !== undefined) updates.dueDate = dueDate;
   // Moving to a different column appends the issue to the bottom of the
   // target column; a later reorder normalizes the sequence.
   if (status !== undefined && status !== existing.status) {
@@ -524,7 +550,9 @@ export const updateIssue = async (req: Request, res: Response) => {
   if (
     (title !== undefined && title !== existing.title) ||
     (description !== undefined && description !== existing.description) ||
-    (priority !== undefined && priority !== existing.priority)
+    (priority !== undefined && priority !== existing.priority) ||
+    (startDate !== undefined && startDate !== null && startDate.getTime() !== existing.startDate?.getTime()) ||
+    (dueDate !== undefined && dueDate !== null && dueDate.getTime() !== existing.dueDate?.getTime())
   ) {
     await logActivity(issueId, userId, "updated", {
       title:
@@ -536,6 +564,20 @@ export const updateIssue = async (req: Request, res: Response) => {
       priority:
         priority !== undefined
           ? { from: existing.priority, to: priority }
+          : undefined,
+      startDate:
+        startDate !== undefined
+          ? {
+              from: existing.startDate?.toISOString() ?? null,
+              to: startDate?.toISOString() ?? null,
+            }
+          : undefined,
+      dueDate:
+        dueDate !== undefined
+          ? {
+              from: existing.dueDate?.toISOString() ?? null,
+              to: dueDate?.toISOString() ?? null,
+            }
           : undefined,
     });
   }
@@ -671,15 +713,22 @@ export const updateIssue = async (req: Request, res: Response) => {
     console.error("Failed to emit watcher/notification side effects:", error);
   }
 
+  const sprintId = await getIssueSprintId(issueId);
+
   await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
     workspaceId,
     event: {
       type: "issue.updated",
-      data: updated,
+      data: { ...updated, sprintId },
     },
   });
 
-  sendSuccess(res, updated, "Issue updated successfully", 200);
+  sendSuccess(
+    res,
+    { ...updated, sprintId },
+    "Issue updated successfully",
+    200,
+  );
 };
 
 export const deleteIssue = async (req: Request, res: Response) => {
@@ -805,8 +854,8 @@ export const reorderIssues = async (req: Request, res: Response) => {
   await db.execute(sql`
     UPDATE ${issues}
     SET
-      ${issues.status} = ${status},
-      ${issues.position} = CASE ${issues.id}
+      ${sql.identifier(issues.status.name)} = ${status},
+      ${sql.identifier(issues.position.name)} = CASE ${issues.id}
         ${sql.join(
           values.map(
             ({ id, position }) =>
@@ -816,7 +865,7 @@ export const reorderIssues = async (req: Request, res: Response) => {
         )}
         ELSE ${issues.position}
       END,
-      ${issues.updatedAt} = NOW()
+      ${sql.identifier(issues.updatedAt.name)} = NOW()
     WHERE ${issues.id} IN (${sql.join(values.map(({ id }) => sql`${id}`), sql`, `)})
   `);
 

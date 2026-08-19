@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { useLocation } from "react-router";
-import { FolderKanban, Tag, Users } from "lucide-react";
+import { CalendarDays, FileStack, FolderKanban, Tag, Users } from "lucide-react";
 
 import { NavMain, type NavItem } from "./nav-main";
 import { NavUser } from "./nav-user";
@@ -32,10 +32,22 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       isActive: pathname === base,
     });
     navMain.push({
+      title: "Calendar",
+      url: `${base}/calendar`,
+      icon: CalendarDays,
+      isActive: pathname === `${base}/calendar`,
+    });
+    navMain.push({
       title: "Labels",
       url: `${base}/labels`,
       icon: Tag,
       isActive: pathname === `${base}/labels`,
+    });
+    navMain.push({
+      title: "Templates",
+      url: `${base}/templates`,
+      icon: FileStack,
+      isActive: pathname === `${base}/templates`,
     });
     navMain.push({
       title: "Members",
@@ -56,7 +68,13 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       {user && (
         <SidebarFooter>
           <ConnectionStatus />
-          <NavUser user={{ name: user.name, email: user.email }} />
+          <NavUser
+            user={{
+              name: user.name,
+              email: user.email,
+              avatar: user.avatarUrl ?? undefined,
+            }}
+          />
         </SidebarFooter>
       )}
       <SidebarRail />

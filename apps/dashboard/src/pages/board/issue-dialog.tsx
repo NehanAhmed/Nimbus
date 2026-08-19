@@ -44,13 +44,18 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownToolbar } from "../../components/markdown/markdown-toolbar";
+import { DatePicker } from "../../components/date/date-picker";
 import { Trash2Icon } from "lucide-react";
 import { ApiError } from "../../lib/api";
 import { formatIssueKey } from "../../lib/format";
 import type { IssueDetail } from "../../features/issues/api/issues-api";
+import type { IssueTemplate } from "../../features/templates/api/templates-api";
 import { useCreateIssue } from "../../features/issues/queries/use-create-issue";
 import { useDeleteIssue } from "../../features/issues/queries/use-delete-issue";
 import { useUpdateIssue } from "../../features/issues/queries/use-update-issue";
+import { useSprints } from "../../features/sprints/queries/use-sprints";
+import { useAddIssuesToSprint } from "../../features/sprints/queries/use-sprints";
+import { useRemoveIssuesFromSprint } from "../../features/sprints/queries/use-sprints";
 import type { WorkspaceLabel } from "../../features/labels/api/labels-api";
 import type { WorkspaceMember } from "../../features/workspaces/api/members-api";
 
@@ -60,10 +65,14 @@ interface IssueDialogProps {
   issue?: IssueDetail | null;
   /** Status preselected when creating from a board column; ignored while editing. */
   initialStatus?: IssueStatus;
+  /** Sprint preselected when creating from a scoped board; ignored while editing. */
+  initialSprintId?: string;
   /** Whether to offer the delete action; only true for creators/admins (backend-enforced). */
   canDelete?: boolean;
   members: WorkspaceMember[] | undefined;
   labels: WorkspaceLabel[] | undefined;
+  /** Workspace templates offered as a prefill when creating; ignored while editing. */
+  templates?: IssueTemplate[] | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -77,9 +86,11 @@ export function IssueDialog({
   workspaceSlug,
   issue,
   initialStatus = "todo",
+  initialSprintId,
   canDelete = false,
   members,
   labels,
+  templates,
   open,
   onOpenChange,
 }: IssueDialogProps) {
@@ -87,6 +98,9 @@ export function IssueDialog({
   const createMutation = useCreateIssue();
   const updateMutation = useUpdateIssue();
   const deleteMutation = useDeleteIssue();
+  const addToSprintMutation = useAddIssuesToSprint();
+  const removeFromSprintMutation = useRemoveIssuesFromSprint();
+  const { data: sprints } = useSprints(workspaceSlug);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -94,6 +108,12 @@ export function IssueDialog({
   const [priority, setPriority] = useState<IssuePriority>("none");
   const [assigneeId, setAssigneeId] = useState<string>("unassigned");
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
+  /** Template preselected as a prefill while creating; `""` = none. */
+  const [templateId, setTemplateId] = useState("");
+  const [startDate, setStartDate] = useState<string | null>(null);
+  const [dueDate, setDueDate] = useState<string | null>(null);
+  /** Selected sprint, or the `"backlog"` sentinel for none. */
+  const [sprintId, setSprintId] = useState<string>("backlog");
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -101,7 +121,9 @@ export function IssueDialog({
   const isSubmitting =
     createMutation.isPending ||
     updateMutation.isPending ||
-    deleteMutation.isPending;
+    deleteMutation.isPending ||
+    addToSprintMutation.isPending ||
+    removeFromSprintMutation.isPending;
 
   useEffect(() => {
     if (open) {
@@ -111,10 +133,14 @@ export function IssueDialog({
       setPriority(issue?.priority ?? "none");
       setAssigneeId(issue?.assigneeId ?? "unassigned");
       setSelectedLabelIds(issue?.labels.map((label) => label.id) ?? []);
+      setStartDate(issue?.startDate ?? null);
+      setDueDate(issue?.dueDate ?? null);
+      setSprintId(issue?.sprintId ?? initialSprintId ?? "backlog");
+      setTemplateId("");
       setFormError(null);
       setConfirmDeleteOpen(false);
     }
-  }, [open, issue, initialStatus]);
+  }, [open, issue, initialStatus, initialSprintId]);
 
   function toggleLabel(labelId: string) {
     setSelectedLabelIds((current) =>
@@ -122,6 +148,14 @@ export function IssueDialog({
         ? current.filter((id) => id !== labelId)
         : [...current, labelId],
     );
+  }
+
+  function applyTemplate(template: IssueTemplate) {
+    setTitle(template.title);
+    setDescription(template.description ?? "");
+    setPriority(template.priority);
+    setAssigneeId(template.assigneeId ?? "unassigned");
+    setSelectedLabelIds(template.labelIds);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -148,6 +182,9 @@ export function IssueDialog({
             : assigneeId !== issue.assigneeId
               ? assigneeId
               : undefined,
+        startDate:
+          startDate !== (issue.startDate ?? null) ? startDate : undefined,
+        dueDate: dueDate !== (issue.dueDate ?? null) ? dueDate : undefined,
         labelIds: labelIdsChanged ? selectedLabelIds : undefined,
       });
       if (!parsed.success) {
@@ -156,12 +193,49 @@ export function IssueDialog({
         );
         return;
       }
+      // Sprint membership lives on `sprint_issues`, not the issue row, so a
+      // change is a separate call (add-to-sprint vs. back-to-backlog).
+      const oldSprintId = issue.sprintId ?? null;
+      const nextSprintId = sprintId === "backlog" ? null : sprintId;
+      const sprintChanged = nextSprintId !== oldSprintId;
+      const issueFieldsChanged = Object.keys(parsed.data).length > 0;
+
+      if (!issueFieldsChanged && !sprintChanged) {
+        onOpenChange(false);
+        return;
+      }
+
       try {
-        await updateMutation.mutateAsync({
-          workspaceSlug,
-          issueId: issue.id,
-          ...parsed.data,
-        });
+        const tasks: Promise<unknown>[] = [];
+        if (issueFieldsChanged) {
+          tasks.push(
+            updateMutation.mutateAsync({
+              workspaceSlug,
+              issueId: issue.id,
+              ...parsed.data,
+            }),
+          );
+        }
+        if (sprintChanged) {
+          if (nextSprintId) {
+            tasks.push(
+              addToSprintMutation.mutateAsync({
+                workspaceSlug,
+                sprintId: nextSprintId,
+                issueIds: [issue.id],
+              }),
+            );
+          } else if (oldSprintId) {
+            tasks.push(
+              removeFromSprintMutation.mutateAsync({
+                workspaceSlug,
+                sprintId: oldSprintId,
+                issueIds: [issue.id],
+              }),
+            );
+          }
+        }
+        await Promise.all(tasks);
         toast.success("Issue updated.");
         onOpenChange(false);
       } catch (error) {
@@ -176,6 +250,9 @@ export function IssueDialog({
       status,
       priority,
       assigneeId: assigneeId === "unassigned" ? null : assigneeId,
+      startDate,
+      dueDate,
+      sprintId: sprintId === "backlog" ? undefined : sprintId,
       labelIds: selectedLabelIds.length > 0 ? selectedLabelIds : undefined,
     });
     if (!parsed.success) {
@@ -226,6 +303,34 @@ export function IssueDialog({
             <Alert variant="destructive">
               <AlertDescription>{formError}</AlertDescription>
             </Alert>
+          )}
+
+          {!isEditing && templates && templates.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Label>Template</Label>
+              <Select
+                value={templateId}
+                onValueChange={(value) => {
+                  setTemplateId(value);
+                  const template = templates.find((item) => item.id === value);
+                  if (template) applyTemplate(template);
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">
+                    None — start from scratch
+                  </SelectItem>
+                  {templates.map((template) => (
+                    <SelectItem key={template.id} value={template.id}>
+                      {template.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
 
           <div className="flex flex-col gap-2">
@@ -315,6 +420,45 @@ export function IssueDialog({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label>Sprint</Label>
+            <Select value={sprintId} onValueChange={(value) => setSprintId(value)}>
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="backlog">Backlog</SelectItem>
+                {sprints?.map((sprint) => (
+                  <SelectItem key={sprint.id} value={sprint.id}>
+                    {sprint.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label>Start date</Label>
+              <DatePicker
+                value={startDate}
+                onChange={setStartDate}
+                placeholder="No start date"
+                aria-label="Start date"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label>Due date</Label>
+              <DatePicker
+                value={dueDate}
+                onChange={setDueDate}
+                placeholder="No due date"
+                aria-label="Due date"
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-2">

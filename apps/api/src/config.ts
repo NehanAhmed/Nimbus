@@ -66,4 +66,9 @@ export const env = {
   TRUST_PROXY: process.env.TRUST_PROXY === "true",
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? "",
   EMAIL_FROM: process.env.EMAIL_FROM ?? "",
+  // ImageKit — optional, but all three must be set together (the imagekit
+  // service validates this and avatar endpoints degrade to 503 otherwise).
+  IMAGEKIT_PUBLIC_KEY: process.env.IMAGEKIT_PUBLIC_KEY ?? "",
+  IMAGEKIT_PRIVATE_KEY: process.env.IMAGEKIT_PRIVATE_KEY ?? "",
+  IMAGEKIT_URL_ENDPOINT: process.env.IMAGEKIT_URL_ENDPOINT ?? "",
 } as const;

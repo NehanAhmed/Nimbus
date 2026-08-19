@@ -1,19 +1,22 @@
 import { Link } from "react-router";
 import { motion, useReducedMotion } from "framer-motion";
 import type { IssuePriority } from "@nimbus/types/constants.js";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CalendarIcon,
   ChevronsUpIcon,
   EqualIcon,
   MinusIcon,
 } from "lucide-react";
 import type { IssueSummary } from "../../features/issues/api/issues-api";
 import { formatIssueKey } from "../../lib/format";
+import { formatDay, isIssueOverdue } from "../../lib/dates";
 import { LabelBadge } from "../labels/label-badge";
 
 const PRIORITY_ICON: Record<IssuePriority, typeof MinusIcon> = {
@@ -37,14 +40,24 @@ interface IssueCardProps {
   issue: IssueSummary;
   /** Optional assignee display name, resolved by the caller from the members list. */
   assigneeName?: string;
+  /** Optional assignee avatar URL; renders only when `assigneeName` is also set. */
+  assigneeAvatarUrl?: string | null;
+  /** Marks the card as selected in bulk mode; shows the checkbox affordance. */
+  selected?: boolean;
+  /** Enables bulk selection; clicking toggles the issue without navigating. */
+  onToggleSelect?: (issueId: string) => void;
 }
 
 interface IssueCardContentProps {
   issue: IssueSummary;
   /** Optional assignee display name, resolved by the caller from the members list. */
   assigneeName?: string;
+  /** Optional assignee avatar URL; renders only when `assigneeName` is also set. */
+  assigneeAvatarUrl?: string | null;
   /** Extra classes merged onto the card chrome (e.g. a lifted shadow for the drag ghost). */
   className?: string;
+  /** Marks the card as selected in bulk mode. */
+  selected?: boolean;
 }
 
 /**
@@ -55,13 +68,21 @@ interface IssueCardContentProps {
 export function IssueCardContent({
   issue,
   assigneeName,
+  assigneeAvatarUrl,
   className,
+  selected,
 }: IssueCardContentProps) {
   const PriorityIcon = PRIORITY_ICON[issue.priority];
 
   return (
-    <Card className={cn("border-hairline shadow-soft", className)}>
-      <CardContent className="flex flex-col gap-2 p-3.5">
+    <Card
+      className={cn(
+        "border-hairline shadow-soft",
+        selected && "border-primary ring-1 ring-primary/40",
+        className,
+      )}
+    >
+      <CardContent className="relative flex flex-col gap-2 p-3.5">
         <p className="text-xs font-medium tabular-nums text-muted-foreground">
           {formatIssueKey(issue.number)}
         </p>
@@ -78,18 +99,49 @@ export function IssueCardContent({
           </div>
         )}
         <div className="flex items-center justify-between gap-2">
-          <Badge
-            variant="outline"
-            className="gap-1 px-1.5 font-normal text-muted-foreground"
-            aria-label={`Priority ${issue.priority}`}
-          >
-            <PriorityIcon
-              className={`size-3 ${PRIORITY_CLASS[issue.priority]}`}
-              aria-hidden="true"
-            />
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className="gap-1 px-1.5 font-normal text-muted-foreground"
+              aria-label={`Priority ${issue.priority}`}
+            >
+              <PriorityIcon
+                className={`size-3 ${PRIORITY_CLASS[issue.priority]}`}
+                aria-hidden="true"
+              />
+            </Badge>
+            {issue.dueDate && (
+              <Badge
+                variant="outline"
+                className={cn(
+                  "gap-1 px-1.5 font-normal",
+                  isIssueOverdue(issue.dueDate, issue.status)
+                    ? "border-destructive/40 text-destructive"
+                    : "text-muted-foreground",
+                )}
+                aria-label={
+                  isIssueOverdue(issue.dueDate, issue.status)
+                    ? "Overdue"
+                    : "Due"
+                }
+              >
+                <CalendarIcon
+                  className={cn(
+                    "size-3",
+                    isIssueOverdue(issue.dueDate, issue.status) &&
+                      "text-destructive",
+                  )}
+                  aria-hidden="true"
+                />
+                {formatDay(issue.dueDate)}
+              </Badge>
+            )}
+          </div>
           {assigneeName ? (
             <Avatar size="sm">
+              {assigneeAvatarUrl && (
+                <AvatarImage src={assigneeAvatarUrl} alt={assigneeName} />
+              )}
               <AvatarFallback>{initials(assigneeName)}</AvatarFallback>
             </Avatar>
           ) : (
@@ -106,6 +158,9 @@ export function IssueCard({
   workspaceSlug,
   issue,
   assigneeName,
+  assigneeAvatarUrl,
+  selected,
+  onToggleSelect,
 }: IssueCardProps) {
   const reduceMotion = useReducedMotion();
 
@@ -115,6 +170,7 @@ export function IssueCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
       whileHover={reduceMotion ? undefined : { y: -2 }}
+      className="relative"
     >
       <Link
         to={`/workspaces/${workspaceSlug}/issues/${issue.id}`}
@@ -123,9 +179,19 @@ export function IssueCard({
         <IssueCardContent
           issue={issue}
           assigneeName={assigneeName}
+          assigneeAvatarUrl={assigneeAvatarUrl}
+          selected={selected}
           className="transition-shadow hover:shadow-elevated"
         />
       </Link>
+      {onToggleSelect && (
+        <Checkbox
+          aria-label={`Select issue ${formatIssueKey(issue.number)}`}
+          checked={selected ?? false}
+          onCheckedChange={() => onToggleSelect(issue.id)}
+          className="absolute top-3 right-3 z-10"
+        />
+      )}
     </motion.div>
   );
 }

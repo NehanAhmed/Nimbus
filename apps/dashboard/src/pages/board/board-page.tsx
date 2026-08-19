@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import {
   DndContext,
@@ -41,6 +41,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import {
   AlertCircleIcon,
+  CalendarRangeIcon,
   FolderKanbanIcon,
   PlusIcon,
   SearchIcon,
@@ -51,14 +52,21 @@ import {
 } from "lucide-react";
 import { IssueCardContent } from "../../components/issues/issue-card";
 import { BoardColumn } from "../../components/board/board-column";
+import { BulkActionBarWrapper } from "../../components/board/bulk-action-bar";
 import { useDebounce } from "../../lib/use-debounce";
 import type { IssueCacheFilters } from "../../features/issues/queries/use-issues";
 import { useIssues } from "../../features/issues/queries/use-issues";
 import { useReorderIssue } from "../../features/issues/queries/use-reorder-issue";
+import { useBulkUpdateIssues } from "../../features/issues/queries/use-bulk-update-issues";
 import { useBoardColumns } from "../../features/issues/hooks/use-board-columns";
+import { useIssueSelection } from "../../features/issues/hooks/use-issue-selection";
 import { useLabels } from "../../features/labels/queries/use-labels";
+import { useTemplates } from "../../features/templates/queries/use-templates";
+import { useSprints } from "../../features/sprints/queries/use-sprints";
+import { SprintsManager } from "../../features/sprints/components/sprints-manager";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
 import { useWorkspaceMembers } from "../../features/workspaces/queries/use-workspace-members";
+import type { BulkIssueAction } from "../../features/issues/api/issues-api";
 import { IssueDialog } from "./issue-dialog";
 
 /**
@@ -81,12 +89,17 @@ export function WorkspaceBoardPage() {
   } = useWorkspace(workspaceSlug);
   const { data: members } = useWorkspaceMembers(workspaceSlug);
   const { data: labels } = useLabels(workspaceSlug);
+  const { data: templates } = useTemplates(workspaceSlug);
+  const { data: sprints } = useSprints(workspaceSlug);
 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 350);
   const [priority, setPriority] = useState<"all" | IssuePriority>("all");
   const [assigneeId, setAssigneeId] = useState("all");
   const [labelId, setLabelId] = useState("all");
+  /** `"all"`, `"backlog"`, or a sprint id to scope the board. */
+  const [scope, setScope] = useState<string>("all");
+  const [sprintsOpen, setSprintsOpen] = useState(false);
 
   const filters = useMemo<IssueCacheFilters>(() => {
     const next: IssueCacheFilters = {};
@@ -106,12 +119,34 @@ export function WorkspaceBoardPage() {
     [issuesQuery.data],
   );
 
-  const board = useBoardColumns(allIssues);
+  /** Scope is a client-side filter over the fetched set. */
+  const scopedIssues = useMemo(() => {
+    if (scope === "all") return allIssues;
+    return allIssues.filter((issue) =>
+      scope === "backlog"
+        ? issue.sprintId === null
+        : issue.sprintId === scope,
+    );
+  }, [allIssues, scope]);
+
+  const activeSprint = sprints?.find((sprint) => sprint.isActive);
+  const scopedSprint = scope !== "all" && scope !== "backlog"
+    ? sprints?.find((sprint) => sprint.id === scope)
+    : undefined;
+
+  const board = useBoardColumns(scopedIssues);
   const reorderIssue = useReorderIssue();
 
   const memberNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const member of members ?? []) map.set(member.id, member.name);
+    return map;
+  }, [members]);
+
+  const memberAvatarById = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const member of members ?? [])
+      map.set(member.id, member.avatarUrl ?? null);
     return map;
   }, [members]);
 
@@ -194,6 +229,37 @@ export function WorkspaceBoardPage() {
     setAssigneeId("all");
     setLabelId("all");
   }
+
+  const { selectedIds, toggleIssue, clearSelection, selectOnly } =
+    useIssueSelection();
+  const bulkUpdate = useBulkUpdateIssues();
+
+  // A different filter or scope shows a different set of issues — selections
+  // from a previous view would be stale, so drop them.
+  useEffect(() => {
+    clearSelection();
+  }, [filters, scope, clearSelection]);
+
+  /** The bulk endpoint is admin-gated, so only admins/owners get the UI. */
+  const canBulk =
+    workspace !== undefined &&
+    (workspace.role === "admin" || workspace.role === "owner");
+
+  function applyBulkAction(action: BulkIssueAction) {
+    if (!workspace || selectedIds.size === 0) return;
+    bulkUpdate.mutate(
+      {
+        workspaceSlug: workspace.slug,
+        issueIds: [...selectedIds],
+        action,
+      },
+      { onSuccess: () => clearSelection() },
+    );
+  }
+
+  const allVisibleSelected =
+    scopedIssues.length > 0 &&
+    scopedIssues.every((issue) => selectedIds.has(issue.id));
 
   return (
     <div className="flex flex-col gap-6">
@@ -334,6 +400,27 @@ export function WorkspaceBoardPage() {
                 Clear
               </Button>
             )}
+            <span className="mx-1 hidden h-5 w-px bg-hairline sm:block" aria-hidden="true" />
+            <Select value={scope} onValueChange={setScope}>
+              <SelectTrigger className="w-auto min-w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All issues</SelectItem>
+                <SelectItem value="backlog">Backlog</SelectItem>
+                {sprints?.map((sprint) => (
+                  <SelectItem key={sprint.id} value={sprint.id}>
+                    {sprint.isActive && activeSprint?.id === sprint.id
+                      ? `★ ${sprint.name}`
+                      : sprint.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="sm" onClick={() => setSprintsOpen(true)}>
+              <CalendarRangeIcon className="size-4" aria-hidden="true" />
+              Sprints
+            </Button>
           </div>
 
           {issuesQuery.isError && (
@@ -362,9 +449,11 @@ export function WorkspaceBoardPage() {
 
           {!issuesQuery.isError &&
             !issuesQuery.isPending &&
-            allIssues.length === 0 && (
+            scopedIssues.length === 0 && (
               <EmptyState
                 hasActiveFilters={hasActiveFilters}
+                scope={scope}
+                scopedSprintName={scopedSprint?.name}
                 onCreate={() => openCreate("todo")}
                 onReset={resetFilters}
               />
@@ -372,8 +461,22 @@ export function WorkspaceBoardPage() {
 
           {!issuesQuery.isError &&
             !issuesQuery.isPending &&
-            allIssues.length > 0 && (
+            scopedIssues.length > 0 && (
               <>
+                <BulkActionBarWrapper
+                  visible={canBulk && selectedIds.size > 0}
+                  count={selectedIds.size}
+                  allVisibleSelected={allVisibleSelected}
+                  onSelectAll={() =>
+                    selectOnly(scopedIssues.map((issue) => issue.id))
+                  }
+                  onClear={clearSelection}
+                  onApply={applyBulkAction}
+                  members={members ?? []}
+                  labels={labels ?? []}
+                  sprints={sprints ?? []}
+                  pending={bulkUpdate.isPending}
+                />
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCorners}
@@ -391,7 +494,10 @@ export function WorkspaceBoardPage() {
                         issuesById={board.issueById}
                         workspaceSlug={workspace.slug}
                         memberNameById={memberNameById}
+                        memberAvatarById={memberAvatarById}
                         onAdd={() => openCreate(status)}
+                        selectedIds={canBulk ? selectedIds : undefined}
+                        onToggleSelect={canBulk ? toggleIssue : undefined}
                       />
                     ))}
                   </div>
@@ -415,6 +521,12 @@ export function WorkspaceBoardPage() {
                           assigneeName={
                             activeIssue.assigneeId
                               ? memberNameById.get(activeIssue.assigneeId)
+                              : undefined
+                          }
+                          assigneeAvatarUrl={
+                            activeIssue.assigneeId
+                              ? memberAvatarById.get(activeIssue.assigneeId) ??
+                                null
                               : undefined
                           }
                           className="shadow-elevated"
@@ -448,10 +560,20 @@ export function WorkspaceBoardPage() {
         workspaceSlug={workspace?.slug ?? ""}
         issue={null}
         initialStatus={createStatus}
+        initialSprintId={
+          scope !== "all" && scope !== "backlog" ? scope : undefined
+        }
         members={members}
         labels={labels}
+        templates={templates}
         open={createOpen}
         onOpenChange={setCreateOpen}
+      />
+
+      <SprintsManager
+        workspaceSlug={workspace?.slug ?? ""}
+        open={sprintsOpen}
+        onOpenChange={setSprintsOpen}
       />
     </div>
   );
@@ -459,13 +581,33 @@ export function WorkspaceBoardPage() {
 
 function EmptyState({
   hasActiveFilters,
+  scope,
+  scopedSprintName,
   onCreate,
   onReset,
 }: {
   hasActiveFilters: boolean;
+  scope: string;
+  scopedSprintName?: string;
   onCreate: () => void;
   onReset: () => void;
 }) {
+  const isEmptyScope = !hasActiveFilters && scope !== "all";
+  const title = hasActiveFilters
+    ? "No matching issues"
+    : scope === "backlog"
+      ? "Backlog is empty"
+      : scopedSprintName
+        ? `${scopedSprintName} is empty`
+        : "No issues yet";
+  const description = hasActiveFilters
+    ? "Try removing a filter or clearing the search to see more."
+    : scope === "backlog"
+      ? "Issues you remove from a sprint land here."
+      : scopedSprintName
+        ? "Add issues to this sprint from the issue dialog."
+        : "Create your first issue to start filling the board.";
+
   return (
     <div className="rounded-lg border border-hairline bg-card">
       <Empty>
@@ -474,18 +616,17 @@ function EmptyState({
         </EmptyMedia>
         <EmptyContent>
           <EmptyHeader>
-            <EmptyTitle>
-              {hasActiveFilters ? "No matching issues" : "No issues yet"}
-            </EmptyTitle>
-            <EmptyDescription>
-              {hasActiveFilters
-                ? "Try removing a filter or clearing the search to see more."
-                : "Create your first issue to start filling the board."}
-            </EmptyDescription>
+            <EmptyTitle>{title}</EmptyTitle>
+            <EmptyDescription>{description}</EmptyDescription>
           </EmptyHeader>
           {hasActiveFilters ? (
             <Button variant="outline" size="sm" onClick={onReset}>
               Clear filters
+            </Button>
+          ) : isEmptyScope ? (
+            <Button variant="outline" size="sm" onClick={onCreate}>
+              <PlusIcon aria-hidden="true" />
+              New issue
             </Button>
           ) : (
             <Button variant="outline" size="sm" onClick={onCreate}>

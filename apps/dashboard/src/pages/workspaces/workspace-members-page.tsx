@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -375,6 +375,9 @@ function MemberRow({
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <Avatar className="shrink-0">
+          {member.avatarUrl && (
+            <AvatarImage src={member.avatarUrl} alt={member.name} />
+          )}
           <AvatarFallback>{initials(member.name)}</AvatarFallback>
         </Avatar>
         <div className="grid min-w-0 gap-0.5">
@@ -513,6 +516,11 @@ function InviteRow({
       <div className="grid min-w-0 flex-1 gap-0.5">
         <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
           <span className="capitalize">{invite.role}</span>
+          {invite.email && (
+            <span className="truncate text-muted-foreground">
+              {invite.email}
+            </span>
+          )}
           {isExpired && (
             <Badge variant="destructive" className="font-normal">
               expired
@@ -520,7 +528,8 @@ function InviteRow({
           )}
         </p>
         <p className="truncate text-xs text-muted-foreground">
-          Invited by {invite.createdBy.name} on {formatDate(invite.createdAt)}
+          {invite.email ? "Invited by" : "Invite link created by"}{" "}
+          {invite.createdBy.name} on {formatDate(invite.createdAt)}
         </p>
       </div>
 

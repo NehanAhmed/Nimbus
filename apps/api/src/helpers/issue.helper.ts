@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { issues, workspaceCounters } from "../db/schema.js";
+import { issues, sprintIssues, workspaceCounters } from "../db/schema.js";
 import { parseIssueRef } from "./params.js";
+import type { IssueStatus } from "@nimbus/types/constants.js";
 
 export const getWorkspaceIssue = async (issueId: string, workspaceId: string) => {
   const [issue] = await db
@@ -64,4 +65,62 @@ export const getWorkspaceIssueByRef = async (
           );
 
   return issue;
+};
+
+/**
+ * The sprint an issue currently belongs to, or `null` when it is in backlog.
+ * One small query per issue — used where `.returning()` cannot carry the
+ * joined `sprintId` (create/update flows) so realtime rows stay consistent
+ * with the list endpoint.
+ */
+export const getIssueSprintId = async (
+  issueId: string,
+): Promise<string | null> => {
+  const [row] = await db
+    .select({ sprintId: sprintIssues.sprintId })
+    .from(sprintIssues)
+    .where(eq(sprintIssues.issueId, issueId));
+
+  return row?.sprintId ?? null;
+};
+
+/**
+ * Computes the position for an issue appended to the bottom of a status
+ * column. Duplicate positions are tolerated (list ordering breaks ties with
+ * `createdAt DESC`), and a later reorder normalizes them — so this read is
+ * intentionally not atomic.
+ */
+export const nextPositionInColumn = async (
+  workspaceId: string,
+  status: IssueStatus,
+): Promise<number> => {
+  const [row] = await db
+    .select({ max: sql<number>`COALESCE(MAX(${issues.position}), 0)` })
+    .from(issues)
+    .where(
+      and(eq(issues.workspaceId, workspaceId), eq(issues.status, status)),
+    );
+
+  return (row?.max ?? 0) + 1;
+};
+
+/**
+ * The sprint each of the given issues belongs to, as a map keyed by issue id
+ * (`null` = backlog). One query for the whole set — the bulk-operation
+ * counterpart to `getIssueSprintId`.
+ */
+export const listIssuesSprintIds = async (
+  issueIds: string[],
+): Promise<Map<string, string | null>> => {
+  if (issueIds.length === 0) return new Map();
+
+  const rows = await db
+    .select({ issueId: sprintIssues.issueId, sprintId: sprintIssues.sprintId })
+    .from(sprintIssues)
+    .where(inArray(sprintIssues.issueId, issueIds));
+
+  const map = new Map<string, string | null>();
+  for (const id of issueIds) map.set(id, null);
+  for (const row of rows) map.set(row.issueId, row.sprintId);
+  return map;
 };

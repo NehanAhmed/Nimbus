@@ -8,9 +8,12 @@ import { ForgotPasswordPage } from "../pages/auth/forgot-password-page";
 import { ResetPasswordPage } from "../pages/auth/reset-password-page";
 import { ProfilePage } from "../pages/profile/profile-page";
 import { JoinPage } from "../pages/join/join-page";
+import { AcceptInvitePage } from "../pages/accept-invite/accept-invite-page";
 import { NewWorkspacePage } from "../pages/workspaces/new-workspace-page";
 import { LabelsPage } from "../pages/labels/labels-page";
+import { TemplatesPage } from "../pages/templates/templates-page";
 import { WorkspaceBoardPage } from "../pages/board/board-page";
+import { CalendarPage } from "../pages/board/calendar-page";
 import { IssueDetailPage } from "../pages/issues/issue-detail-page";
 import { WorkspaceMembersPage } from "../pages/workspaces/workspace-members-page";
 import { WorkspaceSettingsPage } from "../pages/workspaces/workspace-settings-page";
@@ -63,6 +66,12 @@ export const router = createBrowserRouter([
     ),
   },
   {
+    // Public (not wrapped in PublicOnly): the invitee is not signed in yet,
+    // and accepting the invite establishes a brand-new session for them.
+    path: "/accept-invite",
+    element: <AcceptInvitePage />,
+  },
+  {
     path: "/",
     element: (
       <RequireAuth>
@@ -78,6 +87,10 @@ export const router = createBrowserRouter([
         element: <WorkspaceBoardPage />,
       },
       {
+        path: "/workspaces/:workspaceSlug/calendar",
+        element: <CalendarPage />,
+      },
+      {
         path: "/workspaces/:workspaceSlug/issues/:issueId",
         element: <IssueDetailPage />,
       },
@@ -88,6 +101,10 @@ export const router = createBrowserRouter([
       {
         path: "/workspaces/:workspaceSlug/labels",
         element: <LabelsPage />,
+      },
+      {
+        path: "/workspaces/:workspaceSlug/templates",
+        element: <TemplatesPage />,
       },
       {
         path: "/workspaces/:workspaceSlug/settings",

@@ -8,6 +8,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { getWorkspaceLabel, labelNameExists } from "../helpers/label.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
+import { logWorkspaceAudit } from "../helpers/audit.helper.js";
 import { uuidParam } from "../helpers/params.js";
 import { isUniqueViolation } from "../helpers/db.js";
 import { publishMessage } from "../redis/publisher.js";
@@ -186,6 +187,13 @@ export const deleteLabel = async (req: Request, res: Response) => {
       type: "label.deleted",
       data: deleted,
     },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId,
+    actorId: req.user!.id,
+    action: "label_deleted",
+    meta: { labelId: deleted.id, name: deleted.name, color: deleted.color },
   });
 
   sendSuccess(res, deleted, "Label deleted successfully", 200);

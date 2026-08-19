@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -138,6 +138,9 @@ export function CommentItem({
       }
     >
       <Avatar size="sm" className="mt-0.5">
+        {comment.author.avatarUrl && (
+          <AvatarImage src={comment.author.avatarUrl} alt={comment.author.name} />
+        )}
         <AvatarFallback>{INITIALS(comment.author.name)}</AvatarFallback>
       </Avatar>
       <div className="flex min-w-0 flex-1 flex-col gap-1">

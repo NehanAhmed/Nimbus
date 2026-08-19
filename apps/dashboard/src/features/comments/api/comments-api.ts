@@ -18,7 +18,7 @@ export interface IssueComment {
   parentCommentId: string | null;
   createdAt: string;
   updatedAt: string;
-  author: { id: string; name: string };
+  author: { id: string; name: string; avatarUrl: string | null };
 }
 
 /** Input to `POST .../comments`, validated against the shared schema. */

@@ -1,4 +1,6 @@
 import type {
+  AcceptInviteInput,
+  AvatarUploadInput,
   ChangePasswordInput,
   ForgotPasswordInput,
   LoginInput,
@@ -10,6 +12,21 @@ import type {
   VerifyEmailInput,
 } from "@nimbus/types/types/auth.js";
 import { apiFetch } from "../../../lib/api";
+
+/** The workspace membership granted by `POST /auth/accept-invite`. */
+export interface AcceptInviteMembership {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  role: "admin" | "member";
+  joinedAt: string;
+}
+
+/** Result of `POST /auth/accept-invite` — the new session plus membership. */
+export interface AcceptInviteResult {
+  user: UserResponse;
+  membership: AcceptInviteMembership;
+}
 
 /**
  * `POST /auth/register` — creates an account and sets both auth cookies.
@@ -128,4 +145,42 @@ export function resendVerification(
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/**
+ * `POST /auth/accept-invite` — completes an email workspace invite for a
+ * provisioned account: sets the password, verifies the email, joins the
+ * workspace, and establishes a session (both auth cookies). The 401-handler
+ * must not refresh here: like the other pre-auth endpoints, an invalid token
+ * is a normal outcome, not a revoked session.
+ */
+export function acceptInvite(
+  input: AcceptInviteInput,
+): Promise<AcceptInviteResult> {
+  return apiFetch<AcceptInviteResult>("/auth/accept-invite", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export interface AvatarResponse {
+  avatarUrl: string | null;
+}
+
+/**
+ * `POST /auth/me/avatar` — uploads a new avatar from a base64 data URL.
+ * Rejects with a 503 `ApiError` when the server has no ImageKit configured.
+ */
+export function uploadAvatar(
+  input: AvatarUploadInput,
+): Promise<AvatarResponse> {
+  return apiFetch<AvatarResponse>("/auth/me/avatar", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+/** `DELETE /auth/me/avatar` — removes the current user's avatar. */
+export function removeAvatar(): Promise<AvatarResponse> {
+  return apiFetch<AvatarResponse>("/auth/me/avatar", { method: "DELETE" });
 }

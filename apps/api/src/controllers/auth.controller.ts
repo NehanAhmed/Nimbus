@@ -9,15 +9,22 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   resendVerificationSchema,
+  avatarUploadSchema,
 } from "@nimbus/types/schemas/auth.js";
+import { acceptInviteSchema } from "@nimbus/types/schemas/workspace.js";
 import type { UserResponse } from "@nimbus/types/types/auth.js";
 import {
   EMAIL_VERIFICATION_TOKEN_TTL_MS,
   PASSWORD_RESET_TOKEN_TTL_MS,
 } from "@nimbus/types/constants.js";
 import { db } from "../db/index.js";
-import { usersTable, authTokens } from "../db/schema.js";
-import { hashPassword, comparePassword } from "../utils/password.js";
+import {
+  usersTable,
+  authTokens,
+  workspaceInvites,
+  workspaceMembers,
+} from "../db/schema.js";
+import { hashPassword, comparePassword, INVITE_PENDING_PASSWORD_HASH } from "../utils/password.js";
 import {
   signAccessToken,
   signRefreshToken,
@@ -36,6 +43,17 @@ import {
   sendVerificationEmail,
   sendPasswordResetEmail,
 } from "../services/email.service.js";
+import {
+  AvatarNotConfiguredError,
+  deleteAvatarImage,
+  isImageKitConfigured,
+  uploadAvatarImage,
+} from "../services/imagekit.js";
+import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
+import { publishMessage } from "../redis/publisher.js";
+import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
+import { logWorkspaceAudit } from "../helpers/audit.helper.js";
+import bcrypt from "bcrypt";
 
 // Compare against this placeholder hash when the email does not exist so the
 // response time does not reveal whether an account is registered. Must use
@@ -55,6 +73,7 @@ function toResponse(user: typeof usersTable.$inferSelect): UserResponse {
     name: user.name,
     emailVerified: user.emailVerified,
     emailVerifiedAt: user.emailVerifiedAt,
+    avatarUrl: user.avatarUrl,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -185,6 +204,165 @@ export async function login(req: Request, res: Response): Promise<Response> {
   setAuthCookies(res, accessToken, refreshToken);
 
   return sendSuccess(res, toResponse(user), "Logged in successfully");
+}
+
+/**
+ * Completes an email workspace invite (roadmap #13). This is the entry point
+ * from the invite email for provisioned accounts: it sets the password,
+ * verifies the email, and joins the workspace in one request.
+ *
+ * Deliberately refuses to run for registered accounts (sentinel hash check):
+ * otherwise a malicious admin could email an invite to a victim's existing
+ * email address and the accept flow would silently overwrite their password.
+ * Those invites are completed through the plain join flow instead, which
+ * never touches credentials.
+ *
+ * The step order is retry-safe without transactions: credentials are set
+ * first, membership second, invite consumption last (with compensation that
+ * removes the membership if consuming the invite fails). A retried request
+ * therefore converges rather than wedging.
+ */
+export async function acceptInvite(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const parsed = acceptInviteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  const { inviteId, token, name, password } = parsed.data;
+
+  const [invite] = await db
+    .select()
+    .from(workspaceInvites)
+    .where(eq(workspaceInvites.id, inviteId));
+
+  if (!invite) {
+    return sendError(res, "Invite not found", 404);
+  }
+
+  const valid = await bcrypt.compare(token, invite.tokenHash);
+  if (!valid) {
+    return sendError(res, "Invalid invite code", 401);
+  }
+
+  if (invite.expiresAt < new Date()) {
+    return sendError(res, "Invite has expired", 410);
+  }
+
+  if (!invite.inviteeId) {
+    // A share-link invite reached the accept flow (or the invitee email does
+    // not match a provisioned account). Existing accounts use the join flow.
+    return sendError(
+      res,
+      "This invite is for an existing account — sign in and use the join link instead",
+      400,
+    );
+  }
+
+  const [invitee] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, invite.inviteeId));
+
+  if (!invitee || invitee.passwordHash !== INVITE_PENDING_PASSWORD_HASH) {
+    return sendError(
+      res,
+      "This invite is for an existing account — sign in and use the join link instead",
+      400,
+    );
+  }
+
+  const existingMember = await getWorkspaceMembership(
+    invitee.id,
+    invite.workspaceId,
+  );
+  if (existingMember) {
+    return sendError(res, "Already a member of this workspace", 409);
+  }
+
+  // Step 1: set credentials and verify the email.
+  const passwordHash = await hashPassword(password);
+  await db
+    .update(usersTable)
+    .set({
+      passwordHash,
+      name,
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
+    })
+    .where(eq(usersTable.id, invitee.id));
+
+  // Step 2: grant membership.
+  const [member] = await db
+    .insert(workspaceMembers)
+    .values({
+      workspaceId: invite.workspaceId,
+      userId: invitee.id,
+      role: invite.role,
+    })
+    .returning();
+
+  if (!member) {
+    return sendError(res, "Failed to join workspace", 500);
+  }
+
+  // Step 3: consume the single-use invite. If this fails, undo the
+  // membership so the invitee can retry.
+  try {
+    await db.delete(workspaceInvites).where(eq(workspaceInvites.id, invite.id));
+  } catch (error) {
+    await db
+      .delete(workspaceMembers)
+      .where(eq(workspaceMembers.id, member.id));
+    console.error("Failed to consume invite:", error);
+    return sendError(res, "Failed to join workspace", 500);
+  }
+
+  // Sessions are issued here because the account is now verified — unlike
+  // `register`, there is no separate email-verification step to gate on.
+  const accessToken = signAccessToken({
+    userId: invitee.id,
+    email: invitee.email,
+  });
+  const refreshToken = signRefreshToken({ userId: invitee.id });
+  await db
+    .update(usersTable)
+    .set({ refreshTokenHash: hashRefreshToken(refreshToken) })
+    .where(eq(usersTable.id, invitee.id));
+  setAuthCookies(res, accessToken, refreshToken);
+
+  await publishMessage(WORKSPACE_EVENTS_CHANNEL, {
+    workspaceId: invite.workspaceId,
+    event: {
+      type: "member.added",
+      data: member,
+    },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId: invite.workspaceId,
+    actorId: invitee.id,
+    action: "member_joined",
+  });
+
+  const [updated] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, invitee.id));
+
+  return sendSuccess(
+    res,
+    { user: toResponse(updated ?? invitee), membership: member },
+    "Invite accepted — welcome to the workspace!",
+    201,
+  );
 }
 
 export async function verifyEmail(
@@ -472,6 +650,116 @@ export async function profile(req: Request, res: Response): Promise<Response> {
   }
 
   return sendSuccess(res, toResponse(user), "User profile retrieved");
+}
+
+const MAX_AVATAR_BYTES = 3 * 1024 * 1024; // 3 MB decoded
+const MIN_AVATAR_BYTES = 16; // reject tiny/empty payloads
+
+function avatarConfiguredMessage(): string {
+  return "Avatars are not configured on this server.";
+}
+
+export async function uploadAvatar(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  if (!isImageKitConfigured()) {
+    return sendError(res, avatarConfiguredMessage(), 503);
+  }
+
+  const parsed = avatarUploadSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(
+      res,
+      "Invalid input",
+      400,
+      parsed.error.flatten().fieldErrors,
+    );
+  }
+
+  // The schema caps the data-URL string; here we enforce the actual decoded
+  // size so a highly compressed multi-MB payload can't slip through.
+  const base64 = parsed.data.image.slice(parsed.data.image.indexOf(",") + 1);
+  const byteLength = Buffer.byteLength(base64, "base64");
+  if (byteLength > MAX_AVATAR_BYTES) {
+    return sendError(res, "Image exceeds the 3 MB limit", 400);
+  }
+  if (byteLength < MIN_AVATAR_BYTES) {
+    return sendError(res, "Image is too small", 400);
+  }
+
+  const userId = req.user!.id;
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
+  if (!user) {
+    return sendError(res, "User not found", 404);
+  }
+
+  let uploaded: { url: string; fileId: string };
+  try {
+    uploaded = await uploadAvatarImage(parsed.data.image);
+  } catch (error) {
+    if (error instanceof AvatarNotConfiguredError) {
+      return sendError(res, avatarConfiguredMessage(), 503);
+    }
+    console.error("Avatar upload failed:", error);
+    return sendError(res, "Failed to upload avatar", 500);
+  }
+
+  const previousFileId = user.avatarFileId;
+
+  try {
+    await db
+      .update(usersTable)
+      .set({ avatarUrl: uploaded.url, avatarFileId: uploaded.fileId })
+      .where(eq(usersTable.id, userId));
+  } catch (error) {
+    console.error("Avatar upload DB write failed:", error);
+    await deleteAvatarImage(uploaded.fileId);
+    return sendError(res, "Failed to save avatar", 500);
+  }
+
+  // Replacing an existing avatar — clean up the old file best-effort.
+  if (previousFileId) {
+    await deleteAvatarImage(previousFileId);
+  }
+
+  return sendSuccess(
+    res,
+    { avatarUrl: uploaded.url },
+    "Avatar updated",
+  );
+}
+
+export async function removeAvatar(
+  req: Request,
+  res: Response,
+): Promise<Response> {
+  const userId = req.user!.id;
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
+  if (!user) {
+    return sendError(res, "User not found", 404);
+  }
+
+  const previousFileId = user.avatarFileId;
+
+  await db
+    .update(usersTable)
+    .set({ avatarUrl: null, avatarFileId: null })
+    .where(eq(usersTable.id, userId));
+
+  if (previousFileId) {
+    await deleteAvatarImage(previousFileId);
+  }
+
+  return sendSuccess(res, { avatarUrl: null }, "Avatar removed");
 }
 
 export async function updateProfile(

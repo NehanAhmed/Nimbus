@@ -20,6 +20,7 @@ import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { resolveUniqueSlug } from "../utils/workspace.js";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
+import { logWorkspaceAudit } from "../helpers/audit.helper.js";
 import { isUniqueViolation } from "../helpers/db.js";
 import bcrypt from "bcrypt";
 import { publishMessage } from "../redis/publisher.js";
@@ -105,6 +106,12 @@ export const createWorkspace = async (req: Request, res: Response) => {
     },
   });
 
+  await logWorkspaceAudit({
+    workspaceId: workspace.id,
+    actorId: userId,
+    action: "workspace_created",
+  });
+
   sendSuccess(res, workspace, "Workspace created successfully", 201);
 };
 
@@ -118,6 +125,16 @@ export const updateWorkspaceName = async (req: Request, res: Response) => {
 
   const { name } = parsed.data;
   const workspaceId = req.membership!.workspaceId;
+
+  const [current] = await db
+    .select({ name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, workspaceId));
+
+  if (!current) {
+    sendError(res, "Workspace not found", 404, {});
+    return;
+  }
 
   const [existing] = await db
     .select({ id: workspaces.id })
@@ -157,6 +174,13 @@ export const updateWorkspaceName = async (req: Request, res: Response) => {
       type: "workspace.updated",
       data: updatedWorkspace,
     },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId,
+    actorId: req.user!.id,
+    action: "workspace_renamed",
+    meta: { from: current.name, to: updatedWorkspace.name },
   });
 
   sendSuccess(res, updatedWorkspace, "Workspace updated successfully", 200);
@@ -238,6 +262,12 @@ export const joinWorkspace = async (req: Request, res: Response) => {
       type: "member.added",
       data: member,
     },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId: invite.workspaceId,
+    actorId: userId,
+    action: "member_joined",
   });
 
   sendSuccess(res, member, "Joined workspace successfully", 201);

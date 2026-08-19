@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { ISSUE_PRIORITIES, ISSUE_STATUSES } from "../constants.js";
 
+/**
+ * An ISO-8601 datetime for an issue's start/due window. Nullable so a date can
+ * be explicitly cleared on update; `null` and `undefined` are distinct (clear
+ * vs. leave unchanged).
+ */
+const issueDateSchema = z
+  .string()
+  .datetime({ offset: true, message: "Date must be an ISO-8601 datetime" })
+  .nullable()
+  .optional();
+
 export const createIssueSchema = z.object({
   title: z
     .string()
@@ -16,6 +27,10 @@ export const createIssueSchema = z.object({
   priority: z.enum(ISSUE_PRIORITIES).default("none"),
   assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
   labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
+  // Create directly into a sprint (no-op when absent → backlog).
+  sprintId: z.string().uuid("Invalid sprint ID").optional(),
+  startDate: issueDateSchema,
+  dueDate: issueDateSchema,
 });
 
 export const updateIssueSchema = z
@@ -35,6 +50,8 @@ export const updateIssueSchema = z
     priority: z.enum(ISSUE_PRIORITIES).optional(),
     assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
     labelIds: z.array(z.string().uuid("Invalid label ID")).optional(),
+    startDate: issueDateSchema,
+    dueDate: issueDateSchema,
   })
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: "At least one field must be provided",
@@ -50,6 +67,10 @@ export const issueQuerySchema = z.object({
     .trim()
     .max(200, "Search must be at most 200 characters")
     .optional(),
+  // Inclusive due-date window: `dueAfter` keeps issues due on/after the given
+  // instant, `dueBefore` keeps issues due on/before it. Combine for a range.
+  dueAfter: z.string().datetime({ offset: true }).optional(),
+  dueBefore: z.string().datetime({ offset: true }).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -61,3 +82,34 @@ export const reorderIssuesSchema = z.object({
     .min(1, "At least one issue must be provided")
     .max(500, "Too many issues in one reorder"),
 });
+
+/**
+ * Bulk issue operations (roadmap #11) — one admin-gated endpoint, a
+ * discriminated action union so the client performs a single round-trip per
+ * batch. `sprintId: null` moves issues to the backlog; `assigneeId: null`
+ * unassigns. `labelIds` is replace semantics (the full desired set).
+ */
+export const bulkIssuesSchema = z.object({
+  issueIds: z
+    .array(z.string().uuid("Invalid issue ID"))
+    .min(1, "At least one issue must be provided")
+    .max(50, "At most 50 issues per bulk operation"),
+  action: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("delete") }),
+    z.object({
+      kind: z.literal("assign"),
+      assigneeId: z.string().uuid("Invalid assignee ID").nullable(),
+    }),
+    z.object({ kind: z.literal("status"), status: z.enum(ISSUE_STATUSES) }),
+    z.object({ kind: z.literal("priority"), priority: z.enum(ISSUE_PRIORITIES) }),
+    z.object({
+      kind: z.literal("labels"),
+      labelIds: z.array(z.string().uuid("Invalid label ID")).max(25),
+    }),
+    z.object({
+      kind: z.literal("sprint"),
+      sprintId: z.string().uuid("Invalid sprint ID").nullable(),
+    }),
+  ]),
+});
+export type BulkIssuesInput = z.infer<typeof bulkIssuesSchema>;

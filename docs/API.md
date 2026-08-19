@@ -179,7 +179,7 @@ Cascades manually (no DB transactions): deletes issue labels, activity log, issu
 ### GET /workspace/:workspaceId/members
 `workspaceReadLimiter` · `member`.
 
-`200` — array of `{ id, name, email, role, joinedAt }`.
+`200` — array of `{ id, name, email, avatarUrl, role, joinedAt }`.
 
 ### PATCH /workspace/:workspaceId/members/:userId/role
 `workspaceWriteLimiter` · `admin`.
@@ -198,23 +198,46 @@ Removes a member. Guards: cannot remove yourself, cannot remove the owner, actor
 ## Invites
 
 ### POST /workspace/:workspaceId/invite
-`workspaceWriteLimiter` · `admin`.
+`workspaceWriteLimiter` + `emailLimiter` · `admin`.
 
 ```json
 { "role": "member", "expiresAt": "2026-08-15T00:00:00Z" }
 ```
 
-`role`: `admin` | `member`; `expiresAt` must parse and be in the future. `201` — `{ inviteId, token }`. The token is returned once (only the hash is stored).
+`role`: `admin` | `member`; `expiresAt` must parse and be in the future; optional `email` (a valid email address).
+
+- **Without `email`** (unchanged): `201` — `{ inviteId, token }`. The token is returned once (only the hash is stored) for copy-paste links.
+- **With `email`**: the invitee is resolved — an existing user becomes a *pending membership* invite; an unknown email auto-provisions a user (derived unique name, `INVITE_PENDING_PASSWORD_HASH` sentinel, unverified). `409` if the email already belongs to a workspace member. The join link (`accept-invite` for new accounts, `join` otherwise) is emailed via Resend; **the token is never returned** — `201` — `{ inviteId, email, needsAccount }`.
+
+### POST /auth/accept-invite
+`authLimiter` · **public** (the invitee is not signed in yet).
+
+```json
+{ "inviteId": "uuid", "token": "invite-code", "name": "Jane Doe", "password": "hunter2" }
+```
+
+Claims an email invite for an auto-provisioned account: sets name/password, verifies the email, creates the membership, consumes the invite, and issues a fresh session (httpOnly cookies). Errors: `404` invite not found, `401` wrong invite code, `410` invite expired, `409` already a member, `400` when the invite targets an existing account (sign in and use the join link) or the account no longer has the pending-invite sentinel hash (e.g. a password was set via reset). `201` — `{ user, membership }`.
 
 ### GET /workspace/:workspaceId/invites
 `workspaceReadLimiter` · `admin`.
 
-`200` — array of `{ id, role, expiresAt, createdAt, createdBy: { id, name, email } }` (no tokens).
+`200` — array of `{ id, role, expiresAt, createdAt, createdBy: { id, name, email }, email }` (no tokens). `email` is non-null for email invites, `null` for invite links.
 
 ### DELETE /workspace/:workspaceId/invites/:inviteId
 `workspaceWriteLimiter` · `admin`.
 
 Revokes an invite. `200` on success; `404` if not found in this workspace.
+
+## Audit log
+
+### GET /workspace/:workspaceId/audit
+`workspaceReadLimiter` · `admin`.
+
+Paginated, newest-first workspace-scoped audit trail. Query params: `limit` (1–100, default 50), `offset` (default 0).
+
+`200` — `{ items: WorkspaceAuditEntry[], total, limit, offset }`. Each entry: `{ id, action, meta, createdAt, user: { id, name, avatarUrl } }`. Actions: `workspace_created` · `workspace_renamed` (`{ from, to }`) · `member_joined` · `member_role_changed` (`{ userId, name, from, to }`) · `member_removed` (`{ userId, name }`) · `invite_created` (`{ inviteId, role, expiresAt }`) · `invite_revoked` (`{ inviteId, role }`) · `label_deleted` (`{ labelId, name, color }`).
+
+Entries are written best-effort by the mutating controllers (`helpers/audit.helper.ts`) — an audit write failure never fails the action it records.
 
 ## Issues
 
@@ -296,6 +319,31 @@ Reorders issues within one status column. **Must be requested at `/issues/reorde
 
 `orderedIds` lists every issue of that status, in the order the client wants them. Each position is rewritten from its index in the list (issues not in the list keep their position). `200` on success; `400` if the status is invalid or an id isn't a UUID; `404` if an issue in the list doesn't belong to the workspace. `position` is a per-status column integer — duplicates are tolerated (list ordering breaks ties with `createdAt DESC`), and a full-column reorder normalizes them.
 
+### PATCH /workspace/:workspaceId/issues/bulk
+`workspaceWriteLimiter` · **`admin`** (owner included).
+
+Applies one bulk action to up to 50 issues in a single request (roadmap #11). **Must be requested at `/issues/bulk`** (the literal segment wins over `:issueRef` because this route is registered before it). Request body:
+
+```json
+{
+  "issueIds": ["uuid-a", "uuid-b"],
+  "action": { "kind": "delete" }
+}
+```
+
+`issueIds` — 1–50 UUIDs, no duplicates, all must belong to the workspace (`400` otherwise). `action` is a discriminated union:
+
+| `kind` | payload | effect |
+|---|---|---|
+| `delete` | — | Permanently deletes the issues (manual FK cascade over comments, activity, watchers, notifications, sprint memberships — no transactions). |
+| `status` | `status`: one of `todo` / `in_progress` / `in_review` / `done` | Moves issues into the column, appended to its bottom with sequential positions. Writes `status_changed` activity + watcher notifications. |
+| `priority` | `priority`: `none` / `low` / `medium` / `high` / `urgent` | Scalar update + `updated` activity. |
+| `assign` | `assigneeId`: UUID or `null` | Validates the assignee is a workspace member; writes `assigned` / `unassigned` activity, adds watchers, notifies the new assignee. |
+| `labels` | `labelIds`: UUID array (≤25) | Replace semantics — the desired set is applied to every issue. Writes `label_added` / `label_removed` activity with `{ labelId, labelName }`. |
+| `sprint` | `sprintId`: UUID or `null` | Moves issues into a sprint (`null` = backlog). |
+
+`200` — `{ deleted: n }` for `delete`, `{ updated: n }` otherwise. `400` on validation errors, unknown issues, invalid assignee/labels/sprint; `403` for non-admin members. Per-issue `issue.updated` / `issue.deleted` realtime events are published so open boards reconcile live.
+
 ## Labels
 
 Mounted at `/workspace/:workspaceId/labels`. Reads require `member`, writes require `admin`. Label names are unique per workspace (case-insensitive check + DB unique index on `(workspace_id, name)`); `color` is a `#rrggbb` hex string.
@@ -332,6 +380,47 @@ Partial update — `name` and/or `color`. `200` on success; `404` if not found; 
 `workspaceWriteLimiter` · `admin`.
 
 Deletes the label and its `issue_labels` rows (manual cascade, no transactions). `200` on success; `404` if not found.
+
+## Templates
+
+Mounted at `/workspace/:workspaceId/templates`. Reads and `apply` require `member`; create/update/delete require `admin`. Template names are unique per workspace. `recurrence` is `none` | `daily` | `weekly` | `monthly`; while set, the in-process scheduler materializes the template into a new issue and advances `next_run_at` (missed runs are skipped, never replayed — the next run re-anchors from the due time or from now when more than two intervals overdue). Priority values match issues: `none` | `low` | `medium` | `high` | `urgent`.
+
+### POST /workspace/:workspaceId/templates
+`workspaceWriteLimiter` · `admin`.
+
+```json
+{
+  "name": "Standup notes",
+  "title": "Write daily standup notes",
+  "description": "Optional markdown",
+  "priority": "medium",
+  "assigneeId": "uuid-of-workspace-member",
+  "labelIds": ["uuid-of-workspace-label"],
+  "recurrence": "daily"
+}
+```
+
+`name`: 1–80 chars (trimmed), unique per workspace; `title`: 1–200; everything else optional. `assigneeId` must be a workspace member; every `labelIds` entry must belong to the workspace. When `recurrence` is set, `next_run_at` seeds from the next occurrence. `201` — the created template; `409` if the name is already used in this workspace.
+
+### GET /workspace/:workspaceId/templates
+`workspaceReadLimiter` · `member`.
+
+`200` — array of `{ id, workspaceId, name, title, description, priority, assigneeId, labelIds, recurrence, nextRunAt, createdById, createdAt, updatedAt }`, sorted by name. `nextRunAt` is `null` while `recurrence` is `none`.
+
+### POST /workspace/:workspaceId/templates/:templateId/apply
+`workspaceWriteLimiter` · `member`.
+
+Materializes the template into a new issue: next issue number, `todo` status at the end of the column, template title/description/priority/labels, assignee drift-corrected (dropped if no longer a member) and deleted labels filtered. Also writes `activity_log` entries and publishes `issue.created` + `template.applied`. `201` — the created issue.
+
+### PATCH /workspace/:workspaceId/templates/:templateId
+`workspaceWriteLimiter` · `admin`.
+
+Partial update of any `create` field (at least one required). When `recurrence` changes: to `none` → `next_run_at` cleared; otherwise re-anchored from now. `200` — the updated template; `404` if not found; `409` if the new name collides.
+
+### DELETE /workspace/:workspaceId/templates/:templateId
+`workspaceWriteLimiter` · `admin`.
+
+Removes the template (issues already created from it are kept). `200` on success; `404` if not found.
 
 ## Comments
 
@@ -464,6 +553,10 @@ Server → client events arrive as `{ "type": "<event type>", "data": {...} }` �
 | `member.added` | user joined via invite | membership row | broadcast |
 | `member.roleChanged` | member role changed | membership row | broadcast |
 | `member.removed` | member removed | membership row | targeted to removed user, then broadcast to remaining members |
+| `template.created` | template created | template row | broadcast |
+| `template.updated` | template updated | template row | broadcast |
+| `template.deleted` | template deleted | deleted template row | broadcast |
+| `template.applied` | template materialized into an issue (manual apply or recurrence scheduler) | `{ templateId, issue }` | broadcast |
 | `workspace.created` | workspace created | workspace row | targeted to creator only |
 | `workspace.updated` | workspace renamed | workspace row | broadcast |
 | `workspace.deleted` | workspace deleted | deleted workspace row | broadcast, then all subscriptions for it are dropped |

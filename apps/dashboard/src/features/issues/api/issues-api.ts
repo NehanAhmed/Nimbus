@@ -4,6 +4,7 @@ import type {
   IssueStatus,
 } from "@nimbus/types/constants.js";
 import {
+  bulkIssuesSchema,
   createIssueSchema,
   reorderIssuesSchema,
   updateIssueSchema,
@@ -29,6 +30,11 @@ export interface IssueSummary {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  /** ISO-8601 timestamps for the planning window; null when unset. */
+  startDate: string | null;
+  dueDate: string | null;
+  /** The sprint this issue belongs to; null = backlog. */
+  sprintId: string | null;
   assigneeId: string | null;
   createdById: string;
   createdAt: string;
@@ -41,6 +47,7 @@ export interface IssueUser {
   id: string;
   name: string;
   email: string;
+  avatarUrl: string | null;
 }
 
 /** An issue as returned by `GET /workspace/:ref/issues/:issueId`. */
@@ -67,6 +74,8 @@ export interface IssueActivityMeta {
   title?: { from: string; to: string };
   description?: { from: string | null; to: string | null };
   priority?: { from: IssuePriority; to: IssuePriority };
+  startDate?: { from: string | null; to: string | null };
+  dueDate?: { from: string | null; to: string | null };
 }
 
 /** An activity entry as returned by `GET .../issues/:issueId/activity`. */
@@ -76,7 +85,7 @@ export interface IssueActivityEntry {
   action: IssueAction;
   meta: IssueActivityMeta | null;
   createdAt: string;
-  user: { id: string; name: string };
+  user: { id: string; name: string; avatarUrl: string | null };
 }
 
 /** Query params accepted by `GET /workspace/:ref/issues`. */
@@ -86,6 +95,9 @@ export interface IssueFilters {
   assigneeId?: string;
   labelId?: string;
   search?: string;
+  /** Inclusive due-date window (ISO-8601); pairs with `dueAfter`/`dueBefore`. */
+  dueAfter?: string;
+  dueBefore?: string;
   limit?: number;
   offset?: number;
 }
@@ -98,6 +110,11 @@ export interface CreateIssueInput {
   priority?: IssuePriority;
   assigneeId?: string | null;
   labelIds?: string[];
+  /** ISO-8601 or null (explicitly clear). */
+  startDate?: string | null;
+  dueDate?: string | null;
+  /** Create directly into a sprint; omitted = backlog. */
+  sprintId?: string;
 }
 
 /** Input to `PATCH /workspace/:ref/issues/:issueId`. `labelIds` replaces the full set. */
@@ -108,6 +125,8 @@ export interface UpdateIssueInput {
   priority?: IssuePriority;
   assigneeId?: string | null;
   labelIds?: string[];
+  startDate?: string | null;
+  dueDate?: string | null;
 }
 
 /** The fields whose order determines the cache key; kept in sync with `IssueFilters`. */
@@ -117,6 +136,8 @@ const FILTER_KEYS = [
   "assigneeId",
   "labelId",
   "search",
+  "dueAfter",
+  "dueBefore",
   "limit",
   "offset",
 ] as const;
@@ -233,6 +254,42 @@ export function reorderIssues(
   const parsed = reorderIssuesSchema.parse(input);
   return apiFetch<ReorderIssuesResult>(
     `/workspace/${workspaceRef}/issues/reorder`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(parsed),
+    },
+  );
+}
+
+/** One bulk mutation to apply to a set of issues (roadmap #11). */
+export type BulkIssueAction =
+  | { kind: "delete" }
+  | { kind: "assign"; assigneeId: string | null }
+  | { kind: "status"; status: IssueStatus }
+  | { kind: "priority"; priority: IssuePriority }
+  | { kind: "labels"; labelIds: string[] }
+  | { kind: "sprint"; sprintId: string | null };
+
+/** Input to `PATCH /workspace/:ref/issues/bulk`. */
+export interface BulkIssuesInput {
+  issueIds: string[];
+  action: BulkIssueAction;
+}
+
+/** Result of `PATCH /workspace/:ref/issues/bulk`. */
+export type BulkIssuesResult = { deleted: number } | { updated: number };
+
+/**
+ * `PATCH /workspace/:ref/issues/bulk` — applies one action (delete / assign /
+ * status / priority / labels / sprint) to up to 50 issues in a single request.
+ */
+export function bulkUpdateIssues(
+  workspaceRef: string,
+  input: BulkIssuesInput,
+): Promise<BulkIssuesResult> {
+  const parsed = bulkIssuesSchema.parse(input);
+  return apiFetch<BulkIssuesResult>(
+    `/workspace/${workspaceRef}/issues/bulk`,
     {
       method: "PATCH",
       body: JSON.stringify(parsed),

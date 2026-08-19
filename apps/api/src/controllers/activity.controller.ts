@@ -43,6 +43,7 @@ export const listIssueActivity = async (req: Request, res: Response) => {
         user: {
           id: usersTable.id,
           name: usersTable.name,
+          avatarUrl: usersTable.avatarUrl,
         },
       })
       .from(activityLog)

@@ -38,6 +38,7 @@ const selectCommentAuthor = {
   author: {
     id: usersTable.id,
     name: usersTable.name,
+    avatarUrl: usersTable.avatarUrl,
   },
 };
 

@@ -2,6 +2,7 @@ import type {
   IssuePriority,
   IssueStatus,
   NotificationType,
+  RecurrenceFrequency,
   WorkspaceRole,
 } from "@nimbus/types/constants.js";
 import { WORKSPACE_EVENTS } from "@nimbus/types/constants.js";
@@ -24,6 +25,10 @@ export interface IssueRow {
   description: string | null;
   status: IssueStatus;
   priority: IssuePriority;
+  startDate: string | null;
+  dueDate: string | null;
+  /** The sprint this issue belongs to; null = backlog. */
+  sprintId: string | null;
   assigneeId: string | null;
   createdById: string;
   createdAt: string;
@@ -35,6 +40,34 @@ export interface LabelRow {
   workspaceId: string;
   name: string;
   color: string;
+}
+
+/**
+ * A sprint row as delivered by realtime events, mirroring the API's sprint
+ * response (without the computed `issueCount`, which the client recomputes or
+ * refetches).
+ */
+export interface SprintRow {
+  id: string;
+  workspaceId: string;
+  name: string;
+  goal: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * The result of adding/removing issues to/from a sprint. `workspaceId` lets the
+ * client route to the right workspace's caches; `issueIds` are the ids whose
+ * `sprintId` changed.
+ */
+export interface SprintIssuesRow {
+  workspaceId: string;
+  sprintId: string;
+  issueIds: string[];
 }
 
 export interface MemberRow {
@@ -68,7 +101,7 @@ export interface CommentRow {
   parentCommentId: string | null;
   createdAt: string;
   updatedAt: string;
-  author?: { id: string; name: string };
+  author?: { id: string; name: string; avatarUrl: string | null };
   deletedCommentIds?: string[];
 }
 
@@ -102,6 +135,33 @@ export interface NotificationRow {
   createdAt: string;
 }
 
+/**
+ * A template row as delivered by realtime events, mirroring the API's template
+ * response exactly. `labelIds` is the raw JSONB array; `nextRunAt` is the
+ * scheduler's next materialization time (null while recurrence is `none`).
+ */
+export interface TemplateRow {
+  id: string;
+  workspaceId: string;
+  name: string;
+  title: string;
+  description: string | null;
+  priority: IssuePriority;
+  assigneeId: string | null;
+  labelIds: string[];
+  recurrence: RecurrenceFrequency;
+  nextRunAt: string | null;
+  createdById: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The payload of `template.applied`: the template id plus the created issue. */
+export interface TemplateAppliedRow {
+  templateId: string;
+  issue: IssueRow;
+}
+
 /** Every realtime event, discriminated by `type`. */
 export type WorkspaceEvent =
   | { type: "issue.created"; data: IssueRow }
@@ -111,6 +171,11 @@ export type WorkspaceEvent =
   | { type: "label.created"; data: LabelRow }
   | { type: "label.updated"; data: LabelRow }
   | { type: "label.deleted"; data: LabelRow }
+  | { type: "sprint.created"; data: SprintRow }
+  | { type: "sprint.updated"; data: SprintRow }
+  | { type: "sprint.deleted"; data: SprintRow }
+  | { type: "sprint.issue.added"; data: SprintIssuesRow }
+  | { type: "sprint.issue.removed"; data: SprintIssuesRow }
   | { type: "member.added"; data: MemberRow }
   | { type: "member.roleChanged"; data: MemberRow }
   | { type: "member.removed"; data: MemberRow }
@@ -118,6 +183,10 @@ export type WorkspaceEvent =
   | { type: "comment.updated"; data: CommentRow }
   | { type: "comment.deleted"; data: CommentRow }
   | { type: "notification.created"; data: NotificationRow }
+  | { type: "template.created"; data: TemplateRow }
+  | { type: "template.updated"; data: TemplateRow }
+  | { type: "template.deleted"; data: TemplateRow }
+  | { type: "template.applied"; data: TemplateAppliedRow }
   | { type: "workspace.created"; data: WorkspaceRow }
   | { type: "workspace.updated"; data: WorkspaceRow }
   | { type: "workspace.deleted"; data: WorkspaceRow };
@@ -149,6 +218,13 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
     case "label.updated":
     case "label.deleted":
       return isLabelRow(data);
+    case "sprint.created":
+    case "sprint.updated":
+    case "sprint.deleted":
+      return isSprintRow(data);
+    case "sprint.issue.added":
+    case "sprint.issue.removed":
+      return isSprintIssuesRow(data);
     case "member.added":
     case "member.roleChanged":
     case "member.removed":
@@ -159,6 +235,12 @@ export function isWorkspaceEvent(value: unknown): value is WorkspaceEvent {
       return isCommentRow(data);
     case "notification.created":
       return isNotificationRow(data);
+    case "template.created":
+    case "template.updated":
+    case "template.deleted":
+      return isTemplateRow(data);
+    case "template.applied":
+      return isTemplateAppliedRow(data);
     case "workspace.created":
     case "workspace.updated":
     case "workspace.deleted":
@@ -206,6 +288,26 @@ export function isLabelRow(value: unknown): value is LabelRow {
   );
 }
 
+export function isSprintRow(value: unknown): value is SprintRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.name === "string" &&
+    typeof value.isActive === "boolean"
+  );
+}
+
+export function isSprintIssuesRow(value: unknown): value is SprintIssuesRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.workspaceId === "string" &&
+    typeof value.sprintId === "string" &&
+    Array.isArray(value.issueIds) &&
+    value.issueIds.every((id) => typeof id === "string")
+  );
+}
+
 export function isMemberRow(value: unknown): value is MemberRow {
   if (!isRecord(value)) return false;
   return (
@@ -243,5 +345,25 @@ export function isNotificationRow(value: unknown): value is NotificationRow {
     typeof value.issueId === "string" &&
     typeof value.type === "string" &&
     typeof value.createdAt === "string"
+  );
+}
+
+export function isTemplateRow(value: unknown): value is TemplateRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.workspaceId === "string" &&
+    typeof value.name === "string" &&
+    typeof value.title === "string" &&
+    typeof value.priority === "string" &&
+    Array.isArray(value.labelIds) &&
+    typeof value.recurrence === "string"
+  );
+}
+
+export function isTemplateAppliedRow(value: unknown): value is TemplateAppliedRow {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.templateId === "string" && isIssueRow(value.issue)
   );
 }

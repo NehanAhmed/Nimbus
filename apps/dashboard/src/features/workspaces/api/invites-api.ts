@@ -7,6 +7,8 @@ export interface WorkspaceInvite {
   role: "admin" | "member";
   expiresAt: string;
   createdAt: string;
+  /** Set for email invites — the invited address. */
+  email: string | null;
   createdBy: {
     id: string;
     name: string;
@@ -14,16 +16,30 @@ export interface WorkspaceInvite {
   };
 }
 
-/** The single-use result of `POST /workspace/:ref/invite`. */
+/** The single-use result of `POST /workspace/:ref/invite` for a share link. */
 export interface InviteTokenResult {
   inviteId: string;
   token: string;
+}
+
+/**
+ * The result of `POST /workspace/:ref/invite` for an email invite. The token
+ * lives only in the email, so there is nothing to copy; `needsAccount` tells
+ * the dialog whether the recipient got the accept-invite (new account) or
+ * join (existing account) flow.
+ */
+export interface InviteEmailResult {
+  inviteId: string;
+  email: string;
+  needsAccount: boolean;
 }
 
 /** Input to `POST /workspace/:ref/invite`, validated against the shared schema. */
 export interface CreateWorkspaceInviteInput {
   role: "admin" | "member";
   expiresAt: string;
+  /** When set, the invite is emailed instead of returned as a shareable link. */
+  email?: string;
 }
 
 /** `GET /workspace/:ref/invites` — pending invites for the workspace. */
@@ -34,18 +50,23 @@ export function fetchWorkspaceInvites(
 }
 
 /**
- * `POST /workspace/:ref/invite` — creates an invite and returns its token.
- * The token is returned exactly once; the server only stores its hash.
+ * `POST /workspace/:ref/invite` — creates an invite. With `email` the server
+ * provisions the recipient account (if needed) and emails the link, returning
+ * an `InviteEmailResult`; without it, the share-link `InviteTokenResult` is
+ * returned exactly once (the server only stores the token's hash).
  */
 export function createWorkspaceInvite(
   workspaceRef: string,
   input: CreateWorkspaceInviteInput,
-): Promise<InviteTokenResult> {
+): Promise<InviteTokenResult | InviteEmailResult> {
   const parsed = generateWorkspaceInviteSchema.parse(input);
-  return apiFetch<InviteTokenResult>(`/workspace/${workspaceRef}/invite`, {
-    method: "POST",
-    body: JSON.stringify(parsed),
-  });
+  return apiFetch<InviteTokenResult | InviteEmailResult>(
+    `/workspace/${workspaceRef}/invite`,
+    {
+      method: "POST",
+      body: JSON.stringify(parsed),
+    },
+  );
 }
 
 /** `DELETE /workspace/:ref/invites/:inviteId` — revokes a pending invite. */

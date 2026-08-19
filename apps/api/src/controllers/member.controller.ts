@@ -6,6 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { getWorkspaceMembership } from "../helpers/workspace.helper.js";
 import { outranks } from "../helpers/rbac.js";
 import { sendError, sendSuccess } from "../helpers/api.helper.js";
+import { logWorkspaceAudit } from "../helpers/audit.helper.js";
 import { uuidParam } from "../helpers/params.js";
 import { publishMessage } from "../redis/publisher.js";
 import { WORKSPACE_EVENTS_CHANNEL } from "../redis/channels.js";
@@ -18,6 +19,7 @@ export const listWorkspaceMembers = async (req: Request, res: Response) => {
       id: usersTable.id,
       name: usersTable.name,
       email: usersTable.email,
+      avatarUrl: usersTable.avatarUrl,
       role: workspaceMembers.role,
       joinedAt: workspaceMembers.joinedAt,
     })
@@ -73,6 +75,11 @@ export const updateMemberRole = async (req: Request, res: Response) => {
     return;
   }
 
+  const [targetUser] = await db
+    .select({ name: usersTable.name })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
   const [updated] = await db
     .update(workspaceMembers)
     .set({ role })
@@ -94,6 +101,18 @@ export const updateMemberRole = async (req: Request, res: Response) => {
     event: {
       type: "member.roleChanged",
       data: updated,
+    },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId,
+    actorId: req.user!.id,
+    action: "member_role_changed",
+    meta: {
+      userId,
+      name: targetUser?.name ?? "Unknown",
+      from: target.role,
+      to: role,
     },
   });
 
@@ -132,6 +151,11 @@ export const removeWorkspaceMember = async (req: Request, res: Response) => {
     return;
   }
 
+  const [targetUser] = await db
+    .select({ name: usersTable.name })
+    .from(usersTable)
+    .where(eq(usersTable.id, userId));
+
   const [deleted] = await db
     .delete(workspaceMembers)
     .where(
@@ -153,6 +177,13 @@ export const removeWorkspaceMember = async (req: Request, res: Response) => {
       type: "member.removed",
       data: deleted,
     },
+  });
+
+  await logWorkspaceAudit({
+    workspaceId,
+    actorId,
+    action: "member_removed",
+    meta: { userId, name: targetUser?.name ?? "Unknown" },
   });
 
   sendSuccess(res, deleted, "Member removed successfully", 200);

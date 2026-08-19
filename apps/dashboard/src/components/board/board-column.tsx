@@ -17,7 +17,12 @@ interface BoardColumnProps {
   issuesById: ReadonlyMap<string, IssueSummary>;
   workspaceSlug: string;
   memberNameById: Map<string, string>;
+  memberAvatarById: Map<string, string | null>;
   onAdd: () => void;
+  /** Marks cards as selected in bulk mode and shows their checkboxes. */
+  selectedIds?: ReadonlySet<string>;
+  /** Enables bulk selection; clicking a checkbox toggles without navigating. */
+  onToggleSelect?: (issueId: string) => void;
 }
 
 /**
@@ -31,7 +36,10 @@ export function BoardColumn({
   issuesById,
   workspaceSlug,
   memberNameById,
+  memberAvatarById,
   onAdd,
+  selectedIds,
+  onToggleSelect,
 }: BoardColumnProps) {
   const { setNodeRef, isOver } = useDroppable({
     id: status,
@@ -73,6 +81,13 @@ export function BoardColumn({
                         ? memberNameById.get(issue.assigneeId)
                         : undefined
                     }
+                    assigneeAvatarUrl={
+                      issue.assigneeId
+                        ? memberAvatarById.get(issue.assigneeId) ?? null
+                        : undefined
+                    }
+                    selected={selectedIds?.has(issue.id)}
+                    onToggleSelect={onToggleSelect}
                   />
                 </li>
               );

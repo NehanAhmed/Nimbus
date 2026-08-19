@@ -17,9 +17,11 @@ import {
   listWorkspaceInvites,
   revokeWorkspaceInvite,
 } from "../controllers/invite.controller.js";
+import { listWorkspaceAudit } from "../controllers/audit.controller.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { requireWorkspaceRole } from "../middleware/workspace.js";
 import {
+  emailLimiter,
   workspaceReadLimiter,
   workspaceWriteLimiter,
 } from "../middleware/rate-limiter.js";
@@ -57,6 +59,13 @@ router.get(
   requireWorkspaceRole("member"),
   listWorkspaceMembers,
 );
+router.get(
+  "/:workspaceId/audit",
+  workspaceReadLimiter,
+  authMiddleware,
+  requireWorkspaceRole("admin"),
+  listWorkspaceAudit,
+);
 router.patch(
   "/:workspaceId/members/:userId/role",
   workspaceWriteLimiter,
@@ -78,9 +87,13 @@ router.get(
   requireWorkspaceRole("admin"),
   listWorkspaceInvites,
 );
+// Email invites are rate-limited twice: the workspace write limiter bounds
+// admin actions, and the email limiter (3/min) keeps one admin from spamming
+// the mail provider through the invite endpoint.
 router.post(
   "/:workspaceId/invite",
   workspaceWriteLimiter,
+  emailLimiter,
   authMiddleware,
   requireWorkspaceRole("admin"),
   generateWorkspaceInvite,

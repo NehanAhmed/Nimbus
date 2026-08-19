@@ -9,12 +9,14 @@ import helmet from "helmet";
 import cors from "cors";
 import authRoutes from "./routes/auth.js";
 import issueRoutes from "./routes/issue.js";
+import sprintRoutes from "./routes/sprint.js";
 import { generalLimiter } from "./middleware/rate-limiter.js";
 import workspaceRoutes from "./routes/workspace.js";
 import labelRoutes from "./routes/label.js";
 import commentRoutes from "./routes/comment.js";
 import notificationRoutes from "./routes/notification.js";
 import watcherRoutes from "./routes/watcher.js";
+import templateRoutes from "./routes/template.js";
 import { sendError } from "./helpers/api.helper.js";
 import { env } from "./config.js";
 
@@ -44,9 +46,11 @@ app.use(cookieParser());
 app.use("/auth", authRoutes);
 app.use("/workspace", workspaceRoutes);
 app.use("/workspace", issueRoutes);
+app.use("/workspace", sprintRoutes);
 app.use("/workspace", labelRoutes);
 app.use("/workspace", commentRoutes);
 app.use("/workspace", watcherRoutes);
+app.use("/workspace", templateRoutes);
 app.use("/notifications", notificationRoutes);
 
 app.use((req: Request, res: Response) => {

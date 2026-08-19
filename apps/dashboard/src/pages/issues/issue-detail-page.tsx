@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import type { IssueAction } from "@nimbus/types/constants.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -14,16 +14,14 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
 import {
   AlertCircleIcon,
   ArrowLeftIcon,
   ArrowRightLeftIcon,
+  CalendarIcon,
   ClockIcon,
   PencilIcon,
-  PlusIcon,
-  TagIcon,
-  UserMinusIcon,
-  UserPlusIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/auth-context";
@@ -33,6 +31,7 @@ import { LabelBadge } from "../../components/labels/label-badge";
 import { CommentThread } from "../../components/comments/comment-thread";
 import { Markdown } from "../../components/markdown/markdown";
 import { formatDateTime, formatIssueKey, formatRelativeTime } from "../../lib/format";
+import { formatDay, isIssueOverdue } from "../../lib/dates";
 import type { IssueActivityEntry } from "../../features/issues/api/issues-api";
 import { useIssue } from "../../features/issues/queries/use-issue";
 import { useIssueActivity } from "../../features/issues/queries/use-issue-activity";
@@ -228,6 +227,34 @@ export function IssueDetailPage() {
                       value={issue.creator.name}
                     />
                     <MetaRow
+                      icon={CalendarIcon}
+                      label="Start date"
+                      value={
+                        issue.startDate
+                          ? formatDay(issue.startDate)
+                          : "Not set"
+                      }
+                    />
+                    <MetaRow
+                      icon={CalendarIcon}
+                      label="Due date"
+                      value={
+                        issue.dueDate
+                          ? `${formatDay(issue.dueDate)}${
+                              isIssueOverdue(issue.dueDate, issue.status)
+                                ? " · Overdue"
+                                : ""
+                            }`
+                          : "Not set"
+                      }
+                      tone={
+                        issue.dueDate &&
+                        isIssueOverdue(issue.dueDate, issue.status)
+                          ? "destructive"
+                          : "default"
+                      }
+                    />
+                    <MetaRow
                       icon={ClockIcon}
                       label="Created"
                       value={formatDateTime(issue.createdAt)}
@@ -261,16 +288,24 @@ interface MetaRowProps {
   icon: typeof UserRoundIcon;
   label: string;
   value: string;
+  tone?: "default" | "destructive";
 }
 
-function MetaRow({ icon: Icon, label, value }: MetaRowProps) {
+function MetaRow({ icon: Icon, label, value, tone = "default" }: MetaRowProps) {
   return (
     <div className="flex items-center justify-between gap-3 text-sm">
       <span className="flex items-center gap-2 text-muted-foreground">
         <Icon className="size-4" aria-hidden="true" />
         {label}
       </span>
-      <span className="text-right font-medium">{value}</span>
+      <span
+        className={cn(
+          "text-right font-medium",
+          tone === "destructive" && "text-destructive",
+        )}
+      >
+        {value}
+      </span>
     </div>
   );
 }
@@ -386,12 +421,14 @@ interface ActivityEntryProps {
 }
 
 function ActivityEntry({ entry, memberNameById }: ActivityEntryProps) {
-  const Icon = ACTIVITY_ICON[entry.action];
   return (
     <li className="flex gap-3 border-b border-hairline py-3 last:border-b-0">
-      <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Icon className="size-4" aria-hidden="true" />
-      </span>
+      <Avatar size="sm" className="mt-0.5">
+        {entry.user.avatarUrl && (
+          <AvatarImage src={entry.user.avatarUrl} alt={entry.user.name} />
+        )}
+        <AvatarFallback>{initials(entry.user.name)}</AvatarFallback>
+      </Avatar>
       <div className="flex min-w-0 flex-col gap-0.5 text-sm">
         <p className="text-foreground">
           {humanizeActivity(entry, memberNameById)}
@@ -403,16 +440,6 @@ function ActivityEntry({ entry, memberNameById }: ActivityEntryProps) {
     </li>
   );
 }
-
-const ACTIVITY_ICON: Record<IssueAction, typeof PlusIcon> = {
-  created: PlusIcon,
-  updated: PencilIcon,
-  status_changed: ArrowRightLeftIcon,
-  assigned: UserPlusIcon,
-  unassigned: UserMinusIcon,
-  label_added: TagIcon,
-  label_removed: TagIcon,
-};
 
 /** Human-readable sentence for an activity entry given its `action` + `meta`. */
 function humanizeActivity(
@@ -477,4 +504,13 @@ function IssueDetailSkeleton() {
       </div>
     </div>
   );
+}
+
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 }

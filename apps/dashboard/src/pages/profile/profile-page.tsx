@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import {
@@ -7,7 +7,7 @@ import {
 } from "@nimbus/types/schemas/auth.js";
 import type { UserResponse } from "@nimbus/types/types/auth.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,14 +23,17 @@ import {
   CalendarDaysIcon,
   EyeIcon,
   EyeOffIcon,
+  ImagePlusIcon,
   KeyRoundIcon,
   LogOutIcon,
   MailCheckIcon,
   MailIcon,
   ShieldAlertIcon,
+  Trash2Icon,
   UserRoundIcon,
 } from "lucide-react";
 import { useAuth } from "../../features/auth/auth-context";
+import { useRemoveAvatar, useUploadAvatar } from "../../features/auth/queries/use-avatar";
 import { useChangePassword } from "../../features/auth/queries/use-change-password";
 import { useUpdateProfile } from "../../features/auth/queries/use-update-profile";
 import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
@@ -67,6 +70,8 @@ export function ProfilePage() {
       </header>
 
       {user && <ProfileOverview user={user} />}
+
+      <AvatarSettings />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <ProfileDetailsForm />
@@ -125,6 +130,9 @@ function ProfileOverview({ user }: ProfileOverviewProps) {
     <Card>
       <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Avatar size="lg" className="rounded-lg">
+          {user.avatarUrl && (
+            <AvatarImage src={user.avatarUrl} alt={user.name} />
+          )}
           <AvatarFallback className="rounded-lg text-base">
             {initials}
           </AvatarFallback>
@@ -146,6 +154,147 @@ function ProfileOverview({ user }: ProfileOverviewProps) {
       </CardContent>
     </Card>
   );
+}
+
+/** Avatar upload/removal. Hidden file input feeds a base64 data URL to the API. */
+function AvatarSettings() {
+  const { user } = useAuth();
+  const uploadMutation = useUploadAvatar();
+  const removeMutation = useRemoveAvatar();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!user) return null;
+
+  const initials = user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  async function handleFileSelected(file: File | undefined) {
+    if (!file) return;
+
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+      toast.error("Please choose a PNG, JPEG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error("Image must be 3 MB or smaller.");
+      return;
+    }
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      await uploadMutation.mutateAsync({ image: dataUrl });
+      toast.success("Avatar updated.");
+    } catch (error) {
+      handleUploadError(error);
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
+  function handleUploadError(error: unknown) {
+    if (error instanceof ApiError && error.status === 503) {
+      toast.error("Avatars are not configured on this server.");
+      return;
+    }
+    if (error instanceof ApiError && error.status === 429) {
+      toast.error("Too many uploads. Please try again in a minute.");
+      return;
+    }
+    toast.error("Something went wrong. Please try again.");
+  }
+
+  async function handleRemove() {
+    try {
+      await removeMutation.mutateAsync();
+      toast.success("Avatar removed.");
+    } catch {
+      toast.error("Something went wrong. Please try again.");
+    }
+  }
+
+  const isPending = uploadMutation.isPending || removeMutation.isPending;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <UserRoundIcon
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+          Avatar
+        </CardTitle>
+        <CardDescription>
+          A photo helps your teammates recognize you in comments, the members
+          list, and on the board.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <Avatar size="lg" className="rounded-lg">
+          {user.avatarUrl && (
+            <AvatarImage src={user.avatarUrl} alt={user.name} />
+          )}
+          <AvatarFallback className="rounded-lg text-base">
+            {initials}
+          </AvatarFallback>
+        </Avatar>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(event) => handleFileSelected(event.target.files?.[0])}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            disabled={isPending}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {uploadMutation.isPending ? (
+              <Spinner className="size-4" />
+            ) : (
+              <ImagePlusIcon className="size-4" aria-hidden="true" />
+            )}
+            Upload new photo
+          </Button>
+          {user.avatarUrl && (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={isPending}
+              onClick={handleRemove}
+            >
+              {removeMutation.isPending ? (
+                <Spinner className="size-4" />
+              ) : (
+                <Trash2Icon className="size-4" aria-hidden="true" />
+              )}
+              Remove
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("Failed to read the image file."));
+    reader.readAsDataURL(file);
+  });
 }
 
 /** Unverified-email banner with a resend action. */

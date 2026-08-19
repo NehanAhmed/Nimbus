@@ -27,6 +27,7 @@ const NO_REFRESH_PATHS = [
   "/auth/forgot-password",
   "/auth/reset-password",
   "/auth/resend-verification",
+  "/auth/accept-invite",
 ];
 
 export class ApiError extends Error {

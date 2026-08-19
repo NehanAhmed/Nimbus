@@ -9,4 +9,7 @@ export const workspaceQueryKeys = {
   /** A workspace's pending invites; holds `WorkspaceInvite[]`. */
   invites: (workspaceSlug: string) =>
     ["workspaces", workspaceSlug, "invites"] as const,
+  /** A workspace's admin-gated audit trail; holds `WorkspaceAuditListResponse`. */
+  audit: (workspaceSlug: string) =>
+    ["workspaces", workspaceSlug, "audit"] as const,
 };

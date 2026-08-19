@@ -13,7 +13,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { AuthTokenType, NotificationType } from "@nimbus/types/constants.js";
+import type { AuthTokenType, NotificationType, WorkspaceAuditAction } from "@nimbus/types/constants.js";
 
 export const usersTable = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -23,6 +23,8 @@ export const usersTable = pgTable("users", {
   refreshTokenHash: text("refresh_token_hash"),
   emailVerified: boolean("email_verified").notNull().default(false),
   emailVerifiedAt: timestamp("email_verified_at"),
+  avatarUrl: text("avatar_url"),
+  avatarFileId: text("avatar_file_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
@@ -97,6 +99,13 @@ export const workspaceInvites = pgTable("workspace_invites", {
     .default("member"),
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Email invites (roadmap #13): the invited address, plus the account it maps
+  // to. When no account existed at invite time, a passwordless, unverified
+  // account is provisioned and `inviteeId` points at it; the recipient
+  // completes onboarding via the accept-invite flow (sets a password). For
+  // plain shareable links both columns stay null.
+  email: text("email"),
+  inviteeId: uuid("invitee_id").references(() => usersTable.id),
 });
 
 export const issues = pgTable(
@@ -124,6 +133,12 @@ export const issues = pgTable(
     // Manual ordering within a status column. Default 0 keeps pre-existing rows
     // stable (they fall back to `createdAt` ordering) until a reorder runs.
     position: integer("position").notNull().default(0),
+    // Optional planning windows: `startDate` when work may begin, `dueDate` when
+    // it must be done. Both nullable; a due date in the past on an open issue is
+    // surfaced as "overdue" by the dashboard. Stored as timestamps so the board
+    // calendar can render day-precision views without timezone drift.
+    startDate: timestamp("start_date", { withTimezone: true }),
+    dueDate: timestamp("due_date", { withTimezone: true }),
     assigneeId: uuid("assignee_id").references(() => usersTable.id),
     createdById: uuid("created_by_id")
       .references(() => usersTable.id)
@@ -186,6 +201,61 @@ export const issueLabels = pgTable(
   }),
 );
 
+/**
+ * Planning units: a named, dated window of work. A workspace has at most one
+ * *active* sprint at a time (enforced by the partial unique index) — a sprint
+ * is planned (inactive) until activated, and the board scopes by it. Issues
+ * join sprints through `sprintIssues`; an issue with no membership row is
+ * "backlog".
+ */
+export const sprints = pgTable(
+  "sprints",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id)
+      .notNull(),
+    name: text("name").notNull(),
+    goal: text("goal"),
+    startDate: timestamp("start_date", { withTimezone: true }),
+    endDate: timestamp("end_date", { withTimezone: true }),
+    isActive: boolean("is_active").notNull().default(false),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => ({
+    workspaceCreatedIdx: index("sprints_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    // Enforces "at most one active sprint per workspace". Partial (WHERE
+    // is_active) so planned/completed sprints are exempt.
+    oneActivePerWorkspace: uniqueIndex("sprints_one_active_per_workspace_idx")
+      .on(t.workspaceId)
+      .where(sql`${t.isActive} = true`),
+  }),
+);
+
+export const sprintIssues = pgTable(
+  "sprint_issues",
+  {
+    sprintId: uuid("sprint_id")
+      .references(() => sprints.id, { onDelete: "cascade" })
+      .notNull(),
+    issueId: uuid("issue_id")
+      .references(() => issues.id, { onDelete: "cascade" })
+      .notNull(),
+    addedAt: timestamp("added_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.sprintId, t.issueId] }),
+    issueIdx: index("sprint_issues_issue_idx").on(t.issueId),
+  }),
+);
+
 export const activityLog = pgTable(
   "activity_log",
   {
@@ -208,6 +278,41 @@ export const activityLog = pgTable(
     actionCheck: check(
       "activity_log_action_check",
       sql`${t.action} in ('created', 'updated', 'status_changed', 'assigned', 'unassigned', 'label_added', 'label_removed')`,
+    ),
+  }),
+);
+
+/**
+ * Workspace-scoped audit trail for administrative actions — separate from the
+ * issue-scoped `activity_log`. `workspaceId` + `userId` (the actor) pin each
+ * event to a workspace; `meta` carries action-specific detail (e.g.
+ * `{ from, to }` for role changes or renames). Written best-effort by
+ * `helpers/audit.helper.ts`, never critical-path.
+ */
+export const workspaceAuditLog = pgTable(
+  "workspace_audit_log",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .notNull(),
+    userId: uuid("user_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    action: text("action")
+      .$type<WorkspaceAuditAction>()
+      .notNull(), // e.g. "member_role_changed"
+    meta: jsonb("meta"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    workspaceCreatedIdx: index("workspace_audit_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    actionCheck: check(
+      "workspace_audit_log_action_check",
+      sql`${t.action} in ('workspace_created', 'workspace_renamed', 'member_joined', 'member_role_changed', 'member_removed', 'invite_created', 'invite_revoked', 'label_deleted')`,
     ),
   }),
 );
@@ -303,5 +408,62 @@ export const notifications = pgTable(
       t.readAt,
       t.createdAt,
     ),
+  }),
+);
+
+/**
+ * Reusable issue templates (roadmap #14): a saved title/description/priority/
+ * assignee/labels set that members apply to create new issues in one click.
+ * `recurrence` (none|daily|weekly|monthly) makes the scheduler clone the
+ * template into a new issue on `next_run_at` and advance the schedule;
+ * `next_run_at` is managed exclusively by the scheduler (clients never set it).
+ * `labelIds` is a JSONB array of label UUIDs (validated against the workspace
+ * before use) — stored inline rather than as a join table since templates are
+ * versioned snapshots, not a many-to-many graph. Scope deliberately excludes
+ * type/estimate fields until the roadmap's type/estimate feature lands.
+ */
+export const issueTemplates = pgTable(
+  "issue_templates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .references(() => workspaces.id, { onDelete: "cascade" })
+      .notNull(),
+    name: text("name").notNull(),
+    title: text("title").notNull(),
+    description: text("description"),
+    priority: text("priority", {
+      enum: ["none", "low", "medium", "high", "urgent"],
+    })
+      .notNull()
+      .default("none"),
+    assigneeId: uuid("assignee_id").references(() => usersTable.id),
+    labelIds: jsonb("label_ids").$type<string[]>().notNull().default([]),
+    recurrence: text("recurrence", {
+      enum: ["none", "daily", "weekly", "monthly"],
+    })
+      .notNull()
+      .default("none"),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    createdById: uuid("created_by_id")
+      .references(() => usersTable.id)
+      .notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .notNull()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => ({
+    workspaceNameIdx: uniqueIndex("issue_templates_workspace_name_idx").on(
+      t.workspaceId,
+      t.name,
+    ),
+    workspaceCreatedIdx: index("issue_templates_workspace_created_idx").on(
+      t.workspaceId,
+      t.createdAt,
+    ),
+    // Lets the scheduler pick due templates cheaply: WHERE next_run_at <= now().
+    nextRunIdx: index("issue_templates_next_run_idx").on(t.nextRunAt),
   }),
 );

@@ -4,9 +4,13 @@ import { authQueryKeys } from "../auth/queries/query-keys";
 import { workspaceQueryKeys } from "../workspaces/queries/query-keys";
 import { issueQueryKeys } from "../issues/queries/query-keys";
 import { labelQueryKeys } from "../labels/queries/query-keys";
+import { sprintQueryKeys } from "../sprints/queries/query-keys";
+import { templateQueryKeys } from "../templates/queries/query-keys";
+import type { Sprint } from "../sprints/api/sprints-api";
 import type { WorkspaceSummary } from "../workspaces/api/workspaces-api";
 import type { WorkspaceMember } from "../workspaces/api/members-api";
 import type { WorkspaceLabel } from "../labels/api/labels-api";
+import type { IssueTemplate } from "../templates/api/templates-api";
 import type {
   IssueDetail,
   IssueLabel,
@@ -18,6 +22,10 @@ import type {
   IssueReorderRow,
   LabelRow,
   MemberRow,
+  SprintIssuesRow,
+  SprintRow,
+  TemplateAppliedRow,
+  TemplateRow,
   WorkspaceEvent,
   WorkspaceRow,
   CommentRow,
@@ -106,6 +114,9 @@ function patchIssueSummary(issue: IssueSummary, row: IssueRow): IssueSummary {
     description: row.description,
     status: row.status,
     priority: row.priority,
+    startDate: row.startDate,
+    dueDate: row.dueDate,
+    sprintId: row.sprintId ?? null,
     assigneeId: row.assigneeId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -121,6 +132,9 @@ function patchIssueDetail(issue: IssueDetail, row: IssueRow): IssueDetail {
     description: row.description,
     status: row.status,
     priority: row.priority,
+    startDate: row.startDate,
+    dueDate: row.dueDate,
+    sprintId: row.sprintId ?? null,
     assigneeId: row.assigneeId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -149,6 +163,126 @@ function upsertLabel(
   if (!labels) return [label];
   const without = labels.filter((item) => item.id !== label.id);
   return [...without, label].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Re-inserts a template into its cached (name-sorted) list. */
+function upsertTemplate(
+  templates: IssueTemplate[] | undefined,
+  template: IssueTemplate,
+): IssueTemplate[] {
+  if (!templates) return [template];
+  const without = templates.filter((item) => item.id !== template.id);
+  return [...without, template].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Builds a `Sprint` from a realtime row, defaulting the computed count. */
+function sprintFromRow(row: SprintRow): Sprint {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    goal: row.goal ?? null,
+    startDate: row.startDate ?? null,
+    endDate: row.endDate ?? null,
+    isActive: row.isActive,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    issueCount: 0,
+  };
+}
+
+/** Re-inserts a sprint into its cached (newest-first) list. */
+function upsertSprint(
+  sprints: Sprint[] | undefined,
+  row: SprintRow,
+): Sprint[] {
+  if (!sprints) return [sprintFromRow(row)];
+  const existing = sprints.find((item) => item.id === row.id);
+  const without = sprints.filter((item) => item.id !== row.id);
+  return [
+    ...without,
+    { ...sprintFromRow(row), issueCount: existing?.issueCount ?? 0 },
+  ].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
+/**
+ * Re-points the `sprintId` of every cached issue in `issueIds` to `sprintId`
+ * (null moves them to backlog). The backend handles membership, so the client
+ * only mirrors the scalar; sprint `issueCount` is reconciled by refetch.
+ */
+function handleSprintIssuesChanged(
+  queryClient: QueryClient,
+  row: SprintIssuesRow,
+  sprintId: string | null,
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  const affected = new Set(row.issueIds);
+  queryClient.setQueriesData<IssueListCache | IssueDetail>(
+    { queryKey: ["workspaces", slug, "issues"] },
+    (old) => {
+      if (isIssueListCache(old)) {
+        return {
+          ...old,
+          pages: old.pages.map((page) => ({
+            ...page,
+            items: page.items.map((issue) =>
+              affected.has(issue.id) ? { ...issue, sprintId } : issue,
+            ),
+          })),
+        };
+      }
+      if (isIssueDetail(old)) {
+        return affected.has(old.id) ? { ...old, sprintId } : old;
+      }
+      return old;
+    },
+  );
+
+  queryClient.invalidateQueries({ queryKey: sprintQueryKeys.list(slug) });
+}
+
+function handleSprintCreated(queryClient: QueryClient, row: SprintRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<Sprint[]>(
+    sprintQueryKeys.list(slug),
+    (old) => upsertSprint(old, row),
+  );
+}
+
+function handleSprintUpdated(queryClient: QueryClient, row: SprintRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<Sprint[]>(
+    sprintQueryKeys.list(slug),
+    (old) => upsertSprint(old, row),
+  );
+}
+
+function handleSprintDeleted(
+  queryClient: QueryClient,
+  row: SprintRow & { issueIds?: string[] },
+): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+
+  queryClient.setQueryData<Sprint[]>(
+    sprintQueryKeys.list(slug),
+    (old) => old?.filter((item) => item.id !== row.id),
+  );
+
+  // Its issues fall back to backlog.
+  if (row.issueIds && row.issueIds.length > 0) {
+    handleSprintIssuesChanged(
+      queryClient,
+      { workspaceId: row.workspaceId, sprintId: row.id, issueIds: row.issueIds },
+      null,
+    );
+  }
 }
 
 function handleIssueCreated(queryClient: QueryClient, row: IssueRow): void {
@@ -413,7 +547,8 @@ function commentFromRow(row: CommentRow): IssueComment | undefined {
     parentCommentId: row.parentCommentId ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    author: row.author ?? { id: row.authorId, name: "Unknown" },
+    author:
+      row.author ?? { id: row.authorId, name: "Unknown", avatarUrl: null },
   };
 }
 
@@ -423,6 +558,63 @@ function handleNotificationCreated(queryClient: QueryClient): void {
   // count). A new unread item also bumps the bell's badge.
   queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list() });
   queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list(true) });
+}
+
+function handleTemplateCreated(queryClient: QueryClient, row: TemplateRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<IssueTemplate[]>(
+    templateQueryKeys.list(slug),
+    (old) => upsertTemplate(old, templateFromRow(row)),
+  );
+}
+
+function handleTemplateUpdated(queryClient: QueryClient, row: TemplateRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<IssueTemplate[]>(
+    templateQueryKeys.list(slug),
+    (old) => upsertTemplate(old, templateFromRow(row)),
+  );
+}
+
+function handleTemplateDeleted(queryClient: QueryClient, row: TemplateRow): void {
+  const slug = resolveSlug(queryClient, row.workspaceId);
+  if (!slug) return;
+  queryClient.setQueryData<IssueTemplate[]>(
+    templateQueryKeys.list(slug),
+    (old) => old?.filter((template) => template.id !== row.id),
+  );
+}
+
+function handleTemplateApplied(
+  queryClient: QueryClient,
+  row: TemplateAppliedRow,
+): void {
+  const slug = resolveSlug(queryClient, row.issue.workspaceId);
+  if (!slug) return;
+  // The materialized issue is delivered as its own `issue.created` event (and
+  // carries no labels), so a refetch — not a cache insert — reconciles it.
+  invalidateIssueQueries(queryClient, slug);
+}
+
+/** Builds an `IssueTemplate` from a realtime row (the API shape already matches). */
+function templateFromRow(row: TemplateRow): IssueTemplate {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    name: row.name,
+    title: row.title,
+    description: row.description,
+    priority: row.priority,
+    assigneeId: row.assigneeId,
+    labelIds: row.labelIds,
+    recurrence: row.recurrence,
+    nextRunAt: row.nextRunAt,
+    createdById: row.createdById,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 function handleMemberAdded(queryClient: QueryClient, row: MemberRow): void {  const slug = resolveSlug(queryClient, row.workspaceId);
@@ -563,6 +755,21 @@ export function applyWorkspaceEvent(
     case "label.deleted":
       handleLabelDeleted(queryClient, event.data);
       break;
+    case "sprint.created":
+      handleSprintCreated(queryClient, event.data);
+      break;
+    case "sprint.updated":
+      handleSprintUpdated(queryClient, event.data);
+      break;
+    case "sprint.deleted":
+      handleSprintDeleted(queryClient, event.data);
+      break;
+    case "sprint.issue.added":
+      handleSprintIssuesChanged(queryClient, event.data, event.data.sprintId);
+      break;
+    case "sprint.issue.removed":
+      handleSprintIssuesChanged(queryClient, event.data, null);
+      break;
     case "member.added":
       handleMemberAdded(queryClient, event.data);
       break;
@@ -583,6 +790,18 @@ export function applyWorkspaceEvent(
       break;
     case "notification.created":
       handleNotificationCreated(queryClient);
+      break;
+    case "template.created":
+      handleTemplateCreated(queryClient, event.data);
+      break;
+    case "template.updated":
+      handleTemplateUpdated(queryClient, event.data);
+      break;
+    case "template.deleted":
+      handleTemplateDeleted(queryClient, event.data);
+      break;
+    case "template.applied":
+      handleTemplateApplied(queryClient, event.data);
       break;
     case "workspace.created":
       handleWorkspaceCreated(queryClient);

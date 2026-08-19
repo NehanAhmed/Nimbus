@@ -150,3 +150,62 @@ export async function sendPasswordResetEmail(
     ...body,
   });
 }
+
+function renderInviteEmail(
+  link: string,
+  workspaceName: string,
+  inviterName: string,
+  needsAccount: boolean,
+): Pick<SendEmailInput, "html" | "text"> {
+  const intro = needsAccount
+    ? `You've been invited to join the "${workspaceName}" workspace on Nimbus. Create your password to get started.`
+    : `You've been invited to join the "${workspaceName}" workspace on Nimbus.`;
+  const buttonLabel = needsAccount ? "Accept invite" : "Join workspace";
+  const html = `
+    <div style="font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; color: #1c1917;">
+      <p style="font-size: 14px; line-height: 1.6; color: #44403c;">Hi there,</p>
+      <p style="font-size: 14px; line-height: 1.6; color: #44403c;">${intro}</p>
+      <p style="font-size: 14px; line-height: 1.6; color: #44403c;">${inviterName} is waiting for you inside.</p>
+      <p style="margin: 24px 0;">
+        <a href="${link}" style="display: inline-block; background-color: #3b82f6; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 8px; font-size: 14px; font-weight: 600;">${buttonLabel}</a>
+      </p>
+      <p style="font-size: 12px; line-height: 1.6; color: #a8a29e;">
+        This link expires in ${Math.round(30 / 24)} day${needsAccount ? "" : "s"} and can only be used once. If you weren't expecting this invite, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+  return {
+    html,
+    text: `${intro}\n\n${inviterName} is waiting for you inside.\n\n${link}\n\nThis link expires in 30 days and can only be used once. If you weren't expecting this invite, you can safely ignore this email.`,
+  };
+}
+
+/**
+ * Sends a workspace invite link. `needsAccount` flips the link target between
+ * the accept-invite flow (provisioned account, sets a password) and the join
+ * flow (existing account, one-click join). The link carries both the invite ID
+ * and its one-time token, matching the format the dashboard uses for copied
+ * share links.
+ */
+export async function sendWorkspaceInviteEmail(input: {
+  to: string;
+  inviteId: string;
+  token: string;
+  workspaceName: string;
+  inviterName: string;
+  needsAccount: boolean;
+}): Promise<void> {
+  const path = input.needsAccount ? "accept-invite" : "join";
+  const link = `${appOrigin()}/${path}?inviteId=${encodeURIComponent(input.inviteId)}&token=${encodeURIComponent(input.token)}`;
+  const body = renderInviteEmail(
+    link,
+    input.workspaceName,
+    input.inviterName,
+    input.needsAccount,
+  );
+  await sendEmail({
+    to: input.to,
+    subject: `You're invited to join ${input.workspaceName} on Nimbus`,
+    ...body,
+  });
+}

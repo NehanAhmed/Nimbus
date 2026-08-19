@@ -9,13 +9,19 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { LoginInput, RegisterInput, UserResponse } from "@nimbus/types/types/auth.js";
+import type {
+  AcceptInviteInput,
+  LoginInput,
+  RegisterInput,
+  UserResponse,
+} from "@nimbus/types/types/auth.js";
 import { SESSION_EXPIRED_EVENT } from "../../lib/api";
 import { authQueryKeys } from "./queries/query-keys";
 import { useProfile } from "./queries/use-profile";
 import { useLogin } from "./queries/use-login";
 import { useRegister } from "./queries/use-register";
 import { useLogout } from "./queries/use-logout";
+import { acceptInvite, type AcceptInviteResult } from "./api/auth-api";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -26,6 +32,14 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (input: LoginInput) => Promise<UserResponse>;
   register: (input: RegisterInput) => Promise<UserResponse>;
+  /**
+   * Completes an email workspace invite: sets the password, verifies the
+   * email, and joins the workspace. The API establishes the session, so this
+   * behaves like `login` (clears stale caches, seeds the profile). Resolves
+   * with the new user and the membership, which the accept page uses to
+   * navigate to the joined workspace.
+   */
+  acceptInvite: (input: AcceptInviteInput) => Promise<AcceptInviteResult>;
   logout: () => Promise<void>;
 }
 
@@ -93,6 +107,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [registerMutation, clearSessionCaches],
   );
 
+  // Accepting an invite establishes a session for the provisioned account, so
+  // this mirrors `login`: drop any previous session's caches and seed the
+  // profile from the response.
+  const acceptInviteSession = useCallback(
+    async (input: AcceptInviteInput) => {
+      clearSessionCaches();
+      const result = await acceptInvite(input);
+      queryClient.setQueryData(authQueryKeys.profile, result.user);
+      hasHadSessionRef.current = true;
+      return result;
+    },
+    [queryClient, clearSessionCaches],
+  );
+
   const logout = useCallback(async () => {
     try {
       await logoutMutation.mutateAsync();
@@ -116,9 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: status === "authenticated",
       login,
       register,
+      acceptInvite: acceptInviteSession,
       logout,
     }),
-    [profileQuery.data, status, login, register, logout],
+    [profileQuery.data, status, login, register, acceptInviteSession, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

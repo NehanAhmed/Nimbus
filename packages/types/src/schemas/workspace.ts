@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailSchema, passwordSchema } from "./auth.js";
 
 export const workspaceSchema = z.object({
   name: z
@@ -21,11 +22,31 @@ export const generateWorkspaceInviteSchema = z.object({
       parsed <= Date.now() + MAX_INVITE_LIFETIME_MS
     );
   }, "Expiry date must be in the future and within 30 days"),
+  // When set, the invite is emailed to this address (and, if no account exists
+  // for it, an unverified account is provisioned). When absent, the invite is
+  // a plain shareable link whose token is returned exactly once.
+  email: emailSchema.optional(),
 });
 
 export const joinWorkspaceSchema = z.object({
   inviteId: z.string().uuid("Invalid invite ID"),
   token: z.string().min(1, "Invite code is required"),
+});
+
+/**
+ * Completes an email invite for a provisioned (passwordless, unverified)
+ * account: sets the password, verifies the email, and joins the workspace in
+ * one request. Only reachable via the invite email link (`/accept-invite`).
+ */
+export const acceptInviteSchema = z.object({
+  inviteId: z.string().uuid("Invalid invite ID"),
+  token: z.string().min(1, "Invite code is required"),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Name is required")
+    .max(100, "Name must be at most 100 characters"),
+  password: passwordSchema,
 });
 
 export const updateMemberRoleSchema = z.object({

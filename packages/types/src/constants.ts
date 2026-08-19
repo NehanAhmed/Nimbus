@@ -25,6 +25,11 @@ export const WORKSPACE_EVENTS = [
   "issue.updated",
   "issue.deleted",
   "issue.reordered",
+  "sprint.created",
+  "sprint.updated",
+  "sprint.deleted",
+  "sprint.issue.added",
+  "sprint.issue.removed",
   "label.created",
   "label.updated",
   "label.deleted",
@@ -38,8 +43,24 @@ export const WORKSPACE_EVENTS = [
   "workspace.created",
   "workspace.updated",
   "workspace.deleted",
+  "template.created",
+  "template.updated",
+  "template.deleted",
+  "template.applied",
 ] as const;
 export type WorkspaceEventType = (typeof WORKSPACE_EVENTS)[number];
+
+/**
+ * How often a recurring template generates a new issue. `none` disables
+ * recurrence; the others advance `next_run_at` on the scheduler's cadence.
+ */
+export const RECURRENCE_FREQUENCIES = [
+  "none",
+  "daily",
+  "weekly",
+  "monthly",
+] as const;
+export type RecurrenceFrequency = (typeof RECURRENCE_FREQUENCIES)[number];
 
 export const NOTIFICATION_TYPES = [
   "assigned",
@@ -48,6 +69,23 @@ export const NOTIFICATION_TYPES = [
   "commented",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+/**
+ * Workspace-scoped audit events (see the `workspace_audit_log` table). Unlike
+ * the issue-scoped `activity_log`, these capture administrative actions across
+ * the workspace: membership, invites, labels, and workspace settings.
+ */
+export const WORKSPACE_AUDIT_ACTIONS = [
+  "workspace_created",
+  "workspace_renamed",
+  "member_joined",
+  "member_role_changed",
+  "member_removed",
+  "invite_created",
+  "invite_revoked",
+  "label_deleted",
+] as const;
+export type WorkspaceAuditAction = (typeof WORKSPACE_AUDIT_ACTIONS)[number];
 
 export const ISSUE_ACTIONS = [
   "created",
@@ -68,6 +106,9 @@ export const ISSUE_KEY_PREFIX = "NB" as const;
 
 export const COMMENT_MAX_LENGTH = 10000;
 export const COMMENT_MIN_LENGTH = 1;
+
+export const SPRINT_NAME_MAX_LENGTH = 100;
+export const SPRINT_GOAL_MAX_LENGTH = 1000;
 
 // One-time email tokens (email verification / password reset). Stored hashed
 // (SHA-256) in the `auth_tokens` table, never as plaintext.

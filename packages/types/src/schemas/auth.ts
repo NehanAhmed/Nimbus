@@ -100,6 +100,22 @@ export const userResponseSchema = z.object({
   name: z.string(),
   emailVerified: z.boolean(),
   emailVerifiedAt: z.date().nullable(),
+  avatarUrl: z.string().url().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
+});
+
+// Base64 data-URL for an avatar upload (`data:image/png;base64,…`). The MIME
+// allowlist plus the payload cap live here so oversized or non-image uploads
+// never reach the image service; the decoded byte size is re-checked in the
+// controller against the storage limit.
+const DATA_URL_PATTERN =
+  /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+export const avatarUploadSchema = z.object({
+  image: z
+    .string()
+    .min(1, "Image is required")
+    .max(5_242_880, "Image is too large")
+    .regex(DATA_URL_PATTERN, "Image must be a base64 PNG, JPEG, WebP, or GIF"),
 });

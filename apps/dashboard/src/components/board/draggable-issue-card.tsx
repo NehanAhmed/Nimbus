@@ -8,6 +8,11 @@ interface DraggableIssueCardProps {
   issue: IssueSummary;
   workspaceSlug: string;
   assigneeName?: string;
+  assigneeAvatarUrl?: string | null;
+  /** Marks the card as selected in bulk mode; shows the checkbox affordance. */
+  selected?: boolean;
+  /** Enables bulk selection; clicking toggles the issue without navigating. */
+  onToggleSelect?: (issueId: string) => void;
 }
 
 /**
@@ -20,6 +25,9 @@ export function DraggableIssueCard({
   issue,
   workspaceSlug,
   assigneeName,
+  assigneeAvatarUrl,
+  selected,
+  onToggleSelect,
 }: DraggableIssueCardProps) {
   const {
     attributes,
@@ -51,6 +59,9 @@ export function DraggableIssueCard({
         workspaceSlug={workspaceSlug}
         issue={issue}
         assigneeName={assigneeName}
+        assigneeAvatarUrl={assigneeAvatarUrl}
+        selected={selected}
+        onToggleSelect={onToggleSelect}
       />
     </div>
   );
