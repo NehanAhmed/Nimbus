@@ -19,6 +19,7 @@ import watcherRoutes from "./routes/watcher.js";
 import templateRoutes from "./routes/template.js";
 import linkRoutes from "./routes/link.js";
 import viewRoutes from "./routes/view.js";
+import analyticsRoutes from "./routes/analytics.js";
 import { sendError } from "./helpers/api.helper.js";
 import { env } from "./config.js";
 
@@ -55,6 +56,7 @@ app.use("/workspace", watcherRoutes);
 app.use("/workspace", templateRoutes);
 app.use("/workspace", linkRoutes);
 app.use("/workspace", viewRoutes);
+app.use("/workspace", analyticsRoutes);
 app.use("/notifications", notificationRoutes);
 
 app.use((req: Request, res: Response) => {

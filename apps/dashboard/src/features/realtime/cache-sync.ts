@@ -38,6 +38,7 @@ import type { IssueComment } from "../comments/api/comments-api";
 import { commentQueryKeys } from "../comments/queries/query-keys";
 import { notificationQueryKeys } from "../notifications/queries/query-keys";
 import { viewQueryKeys } from "../views/queries/query-keys";
+import { analyticsQueryKeys } from "../analytics/queries/query-keys";
 import type { SavedView } from "../views/api/views-api";
 
 type IssueListCache = InfiniteData<Paginated<IssueSummary>>;
@@ -108,6 +109,13 @@ function clearWorkspaceCaches(queryClient: QueryClient, slug: string): void {
 function invalidateIssueQueries(queryClient: QueryClient, slug: string): void {
   queryClient.invalidateQueries({
     queryKey: ["workspaces", slug, "issues"],
+  });
+}
+
+/** Refetches the analytics cache for a slug (issue data feeds it). */
+function invalidateAnalytics(queryClient: QueryClient, slug: string): void {
+  queryClient.invalidateQueries({
+    queryKey: analyticsQueryKeys.detail(slug),
   });
 }
 
@@ -304,6 +312,7 @@ function handleIssueCreated(queryClient: QueryClient, row: IssueRow): void {
   // right columns. The payload carries no labels, so there is nothing safe to
   // optimistically insert.
   invalidateIssueQueries(queryClient, slug);
+  invalidateAnalytics(queryClient, slug);
 }
 
 function handleIssueUpdated(queryClient: QueryClient, row: IssueRow): void {
@@ -334,6 +343,7 @@ function handleIssueUpdated(queryClient: QueryClient, row: IssueRow): void {
   );
 
   invalidateIssueQueries(queryClient, slug);
+  invalidateAnalytics(queryClient, slug);
 }
 
 function handleIssueDeleted(queryClient: QueryClient, row: IssueRow): void {
@@ -356,6 +366,7 @@ function handleIssueDeleted(queryClient: QueryClient, row: IssueRow): void {
 
   queryClient.removeQueries({ queryKey: issueQueryKeys.detail(slug, row.id) });
   queryClient.removeQueries({ queryKey: issueQueryKeys.activity(slug, row.id) });
+  invalidateAnalytics(queryClient, slug);
 }
 
 function handleIssueReordered(

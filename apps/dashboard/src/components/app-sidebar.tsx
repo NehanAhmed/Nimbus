@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { useLocation } from "react-router";
-import { CalendarDays, FileStack, FolderKanban, Tag, Users } from "lucide-react";
+import { CalendarDays, FileStack, FolderKanban, Tag, Users, BarChart3 } from "lucide-react";
 
 import { NavMain, type NavItem } from "./nav-main";
 import { NavUser } from "./nav-user";
@@ -48,6 +48,12 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
       url: `${base}/templates`,
       icon: FileStack,
       isActive: pathname === `${base}/templates`,
+    });
+    navMain.push({
+      title: "Analytics",
+      url: `${base}/analytics`,
+      icon: BarChart3,
+      isActive: pathname === `${base}/analytics`,
     });
     navMain.push({
       title: "Members",

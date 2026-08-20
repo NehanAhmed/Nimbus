@@ -17,6 +17,7 @@ import { CalendarPage } from "../pages/board/calendar-page";
 import { IssueDetailPage } from "../pages/issues/issue-detail-page";
 import { WorkspaceMembersPage } from "../pages/workspaces/workspace-members-page";
 import { WorkspaceSettingsPage } from "../pages/workspaces/workspace-settings-page";
+import { AnalyticsPage } from "../pages/analytics/analytics-page";
 import { WorkspaceRedirect } from "../pages/workspaces/workspace-redirect";
 import { NotFoundPage } from "../pages/not-found-page";
 
@@ -105,6 +106,10 @@ export const router = createBrowserRouter([
       {
         path: "/workspaces/:workspaceSlug/templates",
         element: <TemplatesPage />,
+      },
+      {
+        path: "/workspaces/:workspaceSlug/analytics",
+        element: <AnalyticsPage />,
       },
       {
         path: "/workspaces/:workspaceSlug/settings",
