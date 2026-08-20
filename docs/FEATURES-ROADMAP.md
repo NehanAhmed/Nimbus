@@ -132,7 +132,7 @@ Prefix routes (`/api/v1/…`), `GET /healthz` (liveness + DB/Redis probe) for lo
 
 1. **P0 batch** — Comments (#1) → Issue ordering (#2) → Notifications + watchers + mentions (#6/#7) → Markdown (#4). These complete the core loop. — **Complete.**
 2. **P1 batch** — Due dates (#8) → Sprints + backlog (#9) → Avatars (#12) → Audit log (#10) → Bulk ops (#11).
-3. **P2 batch** — Invite-by-email (#13) → Templates/recurrence (#14) → Estimates/types (#15) → Dependencies (#16) → Saved views (#18) → Analytics (#20) → Export (#17).
+3. **P2 batch** — Invite-by-email (#13) → Templates/recurrence (#14) → Estimates/types (#15) → Dependencies (#16) → Saved views (#18) → Analytics (#20) → Export (#17). — **Complete.**
 4. **P3 / differentiation** — Webhooks (#23) → Integrations (#24/#25/#26) → 2FA (#22) → Sessions (#21) → Presence (#30) → Command palette (#19).
 
 ---

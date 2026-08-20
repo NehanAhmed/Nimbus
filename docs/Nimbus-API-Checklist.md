@@ -1,6 +1,6 @@
 # Nimbus — 15 Day Build Plan
 
-> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI with drag-and-drop between columns (dnd-kit, optimistic with rollback), client-side realtime consumption (transport, cache sync, navigation guard, connection indicator), issue search/filter UI, and the per-issue activity feed are all implemented in `apps/dashboard`; only deploy items remain open. Email verification & password reset (Day 16, spec `05-email-verification-password-reset.md`) are implemented backend + dashboard. Invite by email (#13) and issue templates + recurrence (#14) are implemented backend + dashboard (specs `06-invite-by-email.md`, `07-templates-recurrence.md`).
+> Status: backend API (Days 1–6) is implemented, including labels and label assignment; realtime backend (Day 9–10 server side) and full-text search backend (Day 12 server side) are implemented. Frontend auth (Day 1–2 client side, spec `04-authetication-system.md`) and frontend workspace management (list/create/detail/settings + sidebar workspace switcher) are implemented in `apps/dashboard`. Kanban board UI with drag-and-drop between columns (dnd-kit, optimistic with rollback), client-side realtime consumption (transport, cache sync, navigation guard, connection indicator), issue search/filter UI, and the per-issue activity feed are all implemented in `apps/dashboard`; only deploy items remain open. Email verification & password reset (Day 16, spec `05-email-verification-password-reset.md`) are implemented backend + dashboard. Invite by email (#13) and issue templates + recurrence (#14) are implemented backend + dashboard (specs `06-invite-by-email.md`, `07-templates-recurrence.md`). The P2 batch is complete backend + dashboard: issue types + estimates (#15), dependencies (#16), saved views (#18), analytics (#20), and issue export (#17).
 
 ## Day 1–2: Auth System
 - [x] User signup/login with JWT + httpOnly cookies
@@ -115,3 +115,30 @@
 - [x] Template CRUD (`GET` member; `POST`/`PATCH`/`DELETE` admin) + `POST /:templateId/apply` (member) materializing an issue with drift-corrected assignee + filtered deleted labels; `template.*` realtime events
 - [x] Recurrence scheduler (`jobs/recurrence.ts`): 60s tick + boot catch-up, atomic conditional-claim UPDATE (no advisory locks — stateless neon driver), rollback claim on failure, re-anchor >2× overdue (missed runs skipped, never replayed), wired into `src/index.ts`
 - [x] Frontend: templates page + sidebar entry + create/edit dialog (admin-gated), Apply on every card, `template.*` events in realtime cache-sync, "Template" prefill select in the issue dialog
+
+## Issue Types + Estimates (#15)
+- [x] `issues.type` (`bug|task|feature|epic|story`, default `task`) + `issues.estimate` (int 0–100, nullable) + `issues.completed_at` (migration `20260819062500_issue_types_estimates`); estimate range constants `ESTIMATE_MIN`/`ESTIMATE_MAX` in `@nimbus/types`
+- [x] `createIssueSchema`/`updateIssueSchema` accept `type`/`estimate`; `issueQuerySchema` adds `type` + `estimateMin`/`estimateMax` filters (range implies "estimated"); `completedAt` set on `status → done`, cleared on leaving `done`
+- [x] Type/estimate surfaced in list/detail responses + `IssueRow`; estimates sum in analytics workload; completedAt feeds cycle-time, velocity, burndown
+- [x] Frontend: type + estimate fields in create/edit dialog, estimate picker + completed-at display on detail, type filter on board, estimate visible on cards
+
+## Issue Dependencies (#16)
+- [x] `issue_links` table (`source_issue_id`/`target_issue_id`/`type` `blocks|related|duplicates`, unique `(source,target,type)`; migration `20260819071500_add_issue_links`); `ISSUE_LINK_TYPES` in `@nimbus/types`
+- [x] `GET /issues/:issueRef/links` (grouped `{ blockedBy, blocks, related, duplicates }`), `POST` (self-link 400, `blocked_by` normalized into reversed `blocks`, depth-limited 20-hop BFS cycle guard 409, duplicate 409), `DELETE` (creator-or-admin, emits `issue.unblocked` when a `blocks` link leaves)
+- [x] `blocked` flag on list/detail responses (`isIssueBlocked` SQL EXISTS); link cleanup on issue delete; realtime events `issue.link.added`/`issue.link.removed`/`issue.unblocked`
+- [x] Frontend: dependencies panel on issue detail (grouped add/remove, creator-or-manager guard), blocked badge on cards + detail header, realtime cache-sync handlers
+
+## Saved Views (#18)
+- [x] `saved_views` table (`workspace_id`/`owner_id`/`name`/`filters` JSONB/`shared`; unique `(workspace, owner, name)`, index `(workspace, shared)`; migration `20260819072837_add_saved_views`)
+- [x] `viewFiltersSchema` (status/priority/type/assigneeId/labelId/search/dueAfter/dueBefore/estimateMin/estimateMax; no sprint scope/limit/offset) + `createViewSchema`/`updateViewSchema` in `@nimbus/types`
+- [x] View CRUD (`GET` own+shared member; `POST` member; `PATCH`/`DELETE` owner or admin-for-shared via `canManageView`); `view.created/updated/deleted` realtime events
+- [x] Frontend: board Views menu (apply/save current filters dialog, per-view rename/delete for owner/admin), `view.*` events in realtime cache-sync (name-sorted upsert)
+
+## Analytics (#20)
+- [x] `GET /workspace/:workspaceId/analytics` (member, read limiter): overview (total/open/done, completion rate, avg cycle time days via `completedAt`→`createdAt` fallback `updatedAt`, open estimate total), status/priority/type/label distributions, workload (per assignee count + estimate, joined users), velocity (last 8 ISO weeks by `completedAt`), burndown (null without active sprint; daily ideal vs actual points)
+- [x] Frontend: analytics page + sidebar entry, stat cards, distribution/workload/velocity bars, hand-rolled SVG burndown; analytics cache invalidated by `issue.created/updated/deleted` realtime events
+
+## Issue Export (#17)
+- [x] `GET /workspace/:workspaceId/issues/export/:format` (`csv|json|markdown`, member, read limiter; registered before `/:issueRef`) — reuses `buildIssueFilters` (extracted shared helper) so exports honour exactly the board's filters; 10 000-row cap → 400
+- [x] CSV: RFC-4180 quoting + formula-injection guard (`'` prefix on `= + - @`); Markdown: GitHub-style task checklist; JSON array; `Content-Disposition` attachment `nimbus-<slug>-issues-<date>.<ext>`
+- [x] Frontend: board Export menu (CSV/JSON/Markdown) downloading the current filter set as a blob

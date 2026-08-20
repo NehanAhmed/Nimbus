@@ -46,7 +46,7 @@ Commit after EACH phase. Delete this file when all phases complete.
 - Frontend: features/analytics/ api + use-analytics; /workspaces/:workspaceSlug/analytics route + sidebar entry; stat cards, distribution bars, workload mini-bars, velocity bars, hand-rolled SVG burndown; framer-motion subtle; cache-sync invalidate analytics on issue.created/updated/deleted
 - Verify + COMMIT
 
-## Phase 5 — Export (#17) [BACKEND + FRONTEND]
+## Phase 5 — Export (#17) [BACKEND + FRONTEND] — ✅ DONE (commit 727bcfb)
 - Refactor: extract `buildIssueFilters(workspaceId, parsed)` → helpers/issue.helper.ts (SQL[]); listIssues + export reuse
 - helpers/export.helper.ts: toExportRows; CSV (RFC-4180 quoting + formula-injection guard prefix ' on =,+,-,@); Markdown serializer
 - export.controller.ts: parse format (csv|json|markdown), parse issueQuerySchema, fetch all (cap 10000 → 400), resolve labels, serialize, Content-Disposition attachment "nimbus-<slug>-issues-<date>.<ext>", correct Content-Type
@@ -54,8 +54,11 @@ Commit after EACH phase. Delete this file when all phases complete.
 - Frontend: issues-api.ts exportIssues (blob + programmatic download); board "Export" button + dropdown (CSV/JSON/Markdown) using current filters
 - Verify + COMMIT
 
-## Phase 6 — Docs + Final Verification
+## Phase 6 — Docs + Final Verification — ✅ DONE (commit 0a0ba11, pending)
 - docs/API.md: issue type/estimate/completedAt + filters; link endpoints; views endpoints; analytics endpoint; export endpoint
 - docs/Nimbus-API-Checklist.md: tick #15/#16/#18/#20/#17; docs/FEATURES-ROADMAP.md mark P2 done
 - turbo lint → check-types → build; manual smoke
+- Smoke test found + fixed two runtime bugs (slipped past lint/type-check/build):
+  - analytics.controller.ts: drizzle `count()` renders invalid `count()` → `count(issues.id)`/`count(issueLabels.issueId)`; also clamped `avgCycleTimeDays` ≥ 0 (issues created directly in done got a negative micro-cycle-time)
+  - workspace.controller.ts deleteWorkspace: missing cascade for `workspaceCounters` + `sprints` (FKs to workspaces have no ON DELETE CASCADE) → any workspace with issues/sprints 500'd on delete
 - DELETE this file when done

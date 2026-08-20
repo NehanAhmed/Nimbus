@@ -243,7 +243,9 @@ Entries are written best-effort by the mutating controllers (`helpers/audit.help
 
 Mounted at `/workspace/:workspaceId/issues`. All routes require `authMiddleware` + `requireWorkspaceRole("member")`.
 
-Status: `todo` | `in_progress` | `in_review` | `done` · Priority: `none` | `low` | `medium` | `high` | `urgent`
+Status: `todo` | `in_progress` | `in_review` | `done` · Priority: `none` | `low` | `medium` | `high` | `urgent` · Type: `bug` | `task` | `feature` | `epic` | `story`
+
+`estimate` is an integer story-point value from 0–100 (`null` = unestimated). `completedAt` is set automatically when `status` changes to `done` and cleared when it leaves `done` (never sent directly). Every list/detail item also carries a `blocked` boolean (true when any active `blocks` link targets the issue — see [Issue dependencies](#issue-dependencies)).
 
 ### POST /workspace/:workspaceId/issues
 `workspaceWriteLimiter` · `member`.
@@ -254,12 +256,14 @@ Status: `todo` | `in_progress` | `in_review` | `done` · Priority: `none` | `low
   "description": "Optional description",
   "status": "todo",
   "priority": "high",
+  "type": "bug",
+  "estimate": 3,
   "assigneeId": "uuid-of-workspace-member",
   "labelIds": ["uuid-of-workspace-label"]
 }
 ```
 
-All fields except `title` are optional. The assignee must be a member of the workspace; every `labelIds` entry must be a label that belongs to the workspace. `201` — the created issue; also writes `activity_log` entries: `created`, plus `label_added` per label and `assigned` (`{ from: null, to: assigneeId }`) if provided.
+All fields except `title` are optional. The assignee must be a member of the workspace; every `labelIds` entry must be a label that belongs to the workspace; `estimate` must be `null` or an integer in `[0, 100]`. `201` — the created issue; also writes `activity_log` entries: `created`, plus `label_added` per label and `assigned` (`{ from: null, to: assigneeId }`) if provided.
 
 ### GET /workspace/:workspaceId/issues
 `workspaceReadLimiter` · `member`.
@@ -270,13 +274,31 @@ Query params (all optional):
 |---|---|---|
 | `status` | enum | filter by status |
 | `priority` | enum | filter by priority |
+| `type` | enum | filter by type (`bug`/`task`/`feature`/`epic`/`story`) |
 | `assigneeId` | uuid | filter by assignee |
 | `labelId` | uuid | filter by label (must belong to the workspace) |
 | `search` | string ≤ 200 | Postgres full-text search on title/description (`websearch_to_tsquery`: `"quotes"`, `OR`, `-negation`) **or** substring match (`ILIKE`, via GIN trigram index) — see `apps/api/migrations/manual_search_vector.sql` |
+| `estimateMin` / `estimateMax` | int 0–100 | estimate range filter; providing either implies "estimated" (null estimates excluded) |
+| `dueAfter` / `dueBefore` | ISO date | due-date range filter (also accepted on the board) |
 | `limit` | int 1–100 | default `50` |
 | `offset` | int ≥ 0 | default `0` |
 
-`200` — `{ items: Issue[], total, limit, offset }`, sorted newest first. Each item includes a `labels` array of `{ id, name, color }`.
+`200` — `{ items: Issue[], total, limit, offset }`, sorted newest first. Each item includes a `labels` array of `{ id, name, color }`, plus `type`, `estimate`, `completedAt`, and `blocked`.
+
+### GET /workspace/:workspaceId/issues/export/:format
+`workspaceReadLimiter` · `member`.
+
+Exports the issues matching exactly the same filter params as the list endpoint above (status, priority, type, assigneeId, labelId, search, estimateMin/estimateMax, dueAfter/dueBefore — `limit`/`offset` are ignored). **Must be requested at `/issues/export/:format`** (the literal segment wins over `:issueRef` because this route is registered before it).
+
+`:format` is one of:
+
+| Format | Content-Type | Body |
+|---|---|---|
+| `csv` | `text/csv; charset=utf-8` | RFC-4180 quoted CSV with a header row (`id`, `key`, `title`, `description`, `status`, `priority`, `type`, `estimate`, `assignee`, `labels`, `createdAt`, `updatedAt`, `completedAt`); cell values are formula-injection-guarded (a `'` prefix is added to values starting `=`, `+`, `-`, `@`) |
+| `json` | `application/json; charset=utf-8` | JSON array of the exported rows |
+| `markdown` | `text/markdown; charset=utf-8` | `- [ ]`/`[~]`/`[x]` task checklist grouped by status |
+
+Labels are joined as a comma-separated name list; the assignee as their display name. `200` — the file streamed as a `Content-Disposition: attachment; filename="nimbus-<workspace-slug>-issues-<YYYY-MM-DD>.<ext>"` download (raw body, not the `ApiResponse` envelope). `400` if the format is invalid or the result exceeds 10 000 issues.
 
 ### GET /workspace/:workspaceId/issues/:issueRef
 `workspaceReadLimiter` · `member`.
@@ -298,12 +320,35 @@ Pagination query params:
 ### PATCH /workspace/:workspaceId/issues/:issueRef
 `workspaceWriteLimiter` · `member`.
 
-Partial update — any of `title`, `description`, `status`, `priority`, `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries: `status_changed`, `assigned`, `unassigned` (when the assignee is removed), `updated`, and `label_added` / `label_removed` with `{ labelId, labelName }` meta.
+Partial update — any of `title`, `description`, `status`, `priority`, `type`, `estimate` (null clears), `assigneeId` (null to unassign), `labelIds` (full desired set — **replace semantics**; `[]` clears all labels, omitting the field leaves labels untouched). `200` on success; `404` if not found. Status/assignee/label changes also write `activity_log` entries: `status_changed`, `assigned`, `unassigned` (when the assignee is removed), `updated`, and `label_added` / `label_removed` with `{ labelId, labelName }` meta. Setting `status` to `done` stamps `completedAt` (and clears it when leaving `done`).
 
 ### DELETE /workspace/:workspaceId/issues/:issueRef
 `workspaceWriteLimiter` · `member`.
 
-`200` on success; `404` if not found.
+`200` on success; `404` if not found. The issue's links are removed with it (manual FK cascade, no transactions).
+
+## Issue dependencies
+
+Mounted at `/workspace/:workspaceId/issues/:issueRef/links`. All require `member`. A link is a directed edge with `type` ∈ `blocks` | `related` | `duplicates`; each edge is stored both ways (`source → target` and the implicit reverse), so `blocks` always pairs with a reverse `blocked_by`.
+
+### GET /workspace/:workspaceId/issues/:issueRef/links
+`workspaceReadLimiter` · `member`.
+
+`200` — the issue's dependencies grouped by direction: `{ blockedBy: Issue[], blocks: Issue[], related: Issue[], duplicates: Issue[] }` — each a minimal issue ref (`id`, `key`, `title`, `status`, `priority`). `404` if the issue is not in this workspace.
+
+### POST /workspace/:workspaceId/issues/:issueRef/links
+`workspaceWriteLimiter` · `member`.
+
+```json
+{ "targetIssueId": "uuid-of-another-issue", "type": "blocks" }
+```
+
+`type` ∈ `blocks` | `related` | `duplicates` (`ISSUE_LINK_TYPES`); a `blocked_by` request is normalized into the reversed `blocks` link. The target must exist in the workspace. `201` — `{ link: { id, sourceIssueId, targetIssueId, type, createdAt }, reversed }` where `reversed` is the implicit inverse link created for `related`/`duplicates` (both directions) and for `blocks` (the counterpart `blocked_by`). Self-links are rejected (`400`); creating a cycle is rejected (`409` — a 20-hop BFS from the target back to the source); a duplicate link pair is rejected (`409`). Emits `issue.link.added`.
+
+### DELETE /workspace/:workspaceId/issues/:issueRef/links/:linkId
+`workspaceWriteLimiter` · `member`.
+
+Removes the link (only the member who created it or an admin — creator-or-admin check). If the link is a `blocks` edge, the target issue is unblocked and an `issue.unblocked` realtime event is published. `200` — the deleted link plus `removedReversedIds`; emits `issue.link.removed`. `403` for non-creator/non-admin; `404` if not found.
 
 ### PATCH /workspace/:workspaceId/issues/reorder
 `workspaceWriteLimiter` · `member`.
@@ -421,6 +466,65 @@ Partial update of any `create` field (at least one required). When `recurrence` 
 `workspaceWriteLimiter` · `admin`.
 
 Removes the template (issues already created from it are kept). `200` on success; `404` if not found.
+
+## Saved views
+
+Mounted at `/workspace/:workspaceId/views`. All require `member`. A view is a named, reusable snapshot of the board's filters. Names are unique per workspace per owner. Views are **shared** (visible to all members) or **private** (owner only); the board always lists shared views first, then the current member's private views.
+
+### GET /workspace/:workspaceId/views
+`workspaceReadLimiter` · `member`.
+
+`200` — array of `{ id, workspaceId, ownerId, name, filters, shared, createdAt, updatedAt }` — every shared view plus the current member's own views, sorted by name. `filters` is the saved filter object (status, priority, type, assigneeId, labelId, search, dueAfter/dueBefore, estimateMin/estimateMax — sprint scope and pagination are never saved).
+
+### POST /workspace/:workspaceId/views
+`workspaceWriteLimiter` · `member`.
+
+```json
+{
+  "name": "My bugs",
+  "filters": { "status": "todo", "type": "bug" },
+  "shared": false
+}
+```
+
+`name`: 1–80 chars (trimmed); `filters`: the board filter object (at least one key required); `shared`: boolean. `201` — the created view; emits `view.created`. `409` if the name collides for this owner in the workspace.
+
+### PATCH /workspace/:workspaceId/views/:viewId
+`workspaceWriteLimiter` · `member`.
+
+Partial update of `name`, `filters`, and/or `shared`. A private view may be updated by its owner; a shared view by its owner or an admin (`canManageView`). `200` — the updated view; emits `view.updated`. `403` if not permitted; `404` if not found.
+
+### DELETE /workspace/:workspaceId/views/:viewId
+`workspaceWriteLimiter` · `member`.
+
+Same ownership rules as PATCH. `200` on success; emits `view.deleted`. `403` if not permitted; `404` if not found.
+
+## Analytics
+
+### GET /workspace/:workspaceId/analytics
+`workspaceReadLimiter` · `member`.
+
+`200` — the workspace analytics snapshot computed from issues:
+
+```json
+{
+  "overview": {
+    "total": 42, "open": 31, "done": 11,
+    "completionRate": 0.26, "avgCycleTimeDays": 3.4, "openEstimateTotal": 18
+  },
+  "distributions": {
+    "status": { "todo": 12, "in_progress": 10, "in_review": 9, "done": 11 },
+    "priority": { "high": 5, "medium": 20, "low": 17 },
+    "type": { "bug": 9, "task": 30, "feature": 3 },
+    "label": { "<labelName>": 7 }
+  },
+  "workload": [{ "userId": "uuid", "name": "Alice", "count": 4, "estimateTotal": 12 }],
+  "velocity": [{ "week": "2026-W33", "completed": 5, "estimateTotal": 16 }],
+  "burndown": { "dates": ["2026-08-17", "2026-08-18"], "ideal": [20, 10], "actual": [20, 12] }
+}
+```
+
+`overview.avgCycleTimeDays` is the mean days from `createdAt` → `completedAt` across done issues (`completedAt` falls back to `updatedAt`); `openEstimateTotal` sums estimates of non-done issues. `workload` is per assignee (only non-done issues; unassigned issues are counted under `null`). `velocity` covers the last 8 ISO weeks (each `week` is `TO_CHAR(completedAt, 'IYYY-"W"IW')`, e.g. `2026-W33`). `burndown` is `null` unless a sprint is active; then `dates` spans the sprint (daily), `ideal` is the linear remaining-points line and `actual` the realized remaining points per day (based on `completedAt` within the sprint).
 
 ## Comments
 
@@ -557,6 +661,12 @@ Server → client events arrive as `{ "type": "<event type>", "data": {...} }` �
 | `template.updated` | template updated | template row | broadcast |
 | `template.deleted` | template deleted | deleted template row | broadcast |
 | `template.applied` | template materialized into an issue (manual apply or recurrence scheduler) | `{ templateId, issue }` | broadcast |
+| `issue.link.added` | a dependency link created | link row | broadcast |
+| `issue.link.removed` | a dependency link deleted | deleted link row + `removedReversedIds` | broadcast |
+| `issue.unblocked` | a `blocks` link targeting the issue was removed | `{ issueId, blockedByIssueId }` | broadcast |
+| `view.created` | saved view created | view row | broadcast |
+| `view.updated` | saved view updated | view row | broadcast |
+| `view.deleted` | saved view deleted | deleted view row | broadcast |
 | `workspace.created` | workspace created | workspace row | targeted to creator only |
 | `workspace.updated` | workspace renamed | workspace row | broadcast |
 | `workspace.deleted` | workspace deleted | deleted workspace row | broadcast, then all subscriptions for it are dropped |

@@ -8,6 +8,8 @@ import {
   issues,
   labels,
   notifications,
+  sprints,
+  workspaceCounters,
   workspaceInvites,
   workspaceMembers,
   workspaces,
@@ -338,6 +340,14 @@ export const deleteWorkspace = async (req: Request, res: Response) => {
       .where(eq(notifications.workspaceId, workspaceId));
     await db.delete(issueWatchers).where(inArray(issueWatchers.issueId, issueIds));
     await db.delete(issues).where(eq(issues.workspaceId, workspaceId));
+    // `workspace_counters` and `sprints` FK to workspaces with no ON DELETE
+    // CASCADE, so they must be removed before the workspace row (issue_links,
+    // saved_views, issue_templates, and workspace_audit_log do cascade and are
+    // removed implicitly). Deleting sprints cascades sprint_issues.
+    await db
+      .delete(workspaceCounters)
+      .where(eq(workspaceCounters.workspaceId, workspaceId));
+    await db.delete(sprints).where(eq(sprints.workspaceId, workspaceId));
     await db.delete(labels).where(eq(labels.workspaceId, workspaceId));
     await db
       .delete(workspaceInvites)

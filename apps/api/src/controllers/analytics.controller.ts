@@ -25,11 +25,11 @@ export const getWorkspaceAnalytics = async (req: Request, res: Response) => {
   const [totalRow, openRow, doneRow, cycleRow, openEstimateRow] =
     await Promise.all([
       db
-        .select({ value: count() })
+        .select({ value: count(issues.id) })
         .from(issues)
         .where(eq(issues.workspaceId, workspaceId)),
       db
-        .select({ value: count() })
+        .select({ value: count(issues.id) })
         .from(issues)
         .where(
           and(
@@ -38,7 +38,7 @@ export const getWorkspaceAnalytics = async (req: Request, res: Response) => {
           ),
         ),
       db
-        .select({ value: count() })
+        .select({ value: count(issues.id) })
         .from(issues)
         .where(
           and(
@@ -87,26 +87,26 @@ export const getWorkspaceAnalytics = async (req: Request, res: Response) => {
     open,
     done,
     completionRate: total > 0 ? Math.round((done / total) * 100) : 0,
-    avgCycleTimeDays: Number(cycleRow[0]?.value ?? 0).toFixed(1),
+    avgCycleTimeDays: Math.max(0, Number(cycleRow[0]?.value ?? 0)).toFixed(1),
     openEstimateTotal: Number(openEstimateRow[0]?.value ?? 0),
   };
 
   const [statusRows, priorityRows, typeRows, labelRows, workloadRows, velocityRows] =
     await Promise.all([
       db
-        .select({ status: issues.status, value: count() })
+        .select({ status: issues.status, value: count(issues.id) })
         .from(issues)
         .where(eq(issues.workspaceId, workspaceId))
         .groupBy(issues.status)
         .orderBy(sql`${issues.status}`),
       db
-        .select({ priority: issues.priority, value: count() })
+        .select({ priority: issues.priority, value: count(issues.id) })
         .from(issues)
         .where(eq(issues.workspaceId, workspaceId))
         .groupBy(issues.priority)
         .orderBy(sql`${issues.priority}`),
       db
-        .select({ type: issues.type, value: count() })
+        .select({ type: issues.type, value: count(issues.id) })
         .from(issues)
         .where(eq(issues.workspaceId, workspaceId))
         .groupBy(issues.type)
@@ -116,20 +116,20 @@ export const getWorkspaceAnalytics = async (req: Request, res: Response) => {
           labelId: labels.id,
           name: labels.name,
           color: labels.color,
-          value: count(),
+          value: count(issueLabels.issueId),
         })
         .from(issueLabels)
         .innerJoin(labels, eq(labels.id, issueLabels.labelId))
         .innerJoin(issues, eq(issues.id, issueLabels.issueId))
         .where(eq(issues.workspaceId, workspaceId))
         .groupBy(labels.id, labels.name, labels.color)
-        .orderBy(sql`count() DESC`),
+        .orderBy(sql`count(${issueLabels.issueId}) DESC`),
       db
         .select({
           assigneeId: issues.assigneeId,
           name: usersTable.name,
           avatarUrl: usersTable.avatarUrl,
-          value: count(),
+          value: count(issues.id),
           estimateTotal: sql<number>`COALESCE(SUM(${issues.estimate}), 0)`,
         })
         .from(issues)
@@ -141,11 +141,11 @@ export const getWorkspaceAnalytics = async (req: Request, res: Response) => {
           ),
         )
         .groupBy(issues.assigneeId, usersTable.name, usersTable.avatarUrl)
-        .orderBy(sql`count() DESC`),
+        .orderBy(sql`count(${issues.id}) DESC`),
       db
         .select({
           week: sql<string>`TO_CHAR(${issues.completedAt}, 'IYYY-"W"IW')`,
-          value: count(),
+          value: count(issues.id),
         })
         .from(issues)
         .where(
