@@ -64,3 +64,9 @@
 - Use Tailwind theme colors, never hardcoded colors.
 - Use all the frontend/UI/UX and web-design/animation skills installed in the project (`.agents/skills`, `.opencode/skills`) for any UI or frontend-related work.
 - For animations use `framer-motion`, with browser-friendly, light, optimized, subtle, and sleek animations.
+
+## Important Notes
+
+- Do not overcomplicate the task
+- Do not test the code you wrote by yourself but intead tell me that the taks has been done and then i will run the test and check it live and then tell you the things that are not working.
+

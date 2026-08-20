@@ -18,8 +18,7 @@ import {
 } from "lucide-react";
 import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
-import { fetchWorkspaces } from "../../features/workspaces/api/workspaces-api";
-import { workspaceQueryKeys } from "../../features/workspaces/queries/query-keys";
+import { refreshWorkspaceList } from "../../features/workspaces/queries/refresh-workspaces";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../lib/api";
 
@@ -96,13 +95,11 @@ export function AcceptInvitePage() {
       toast.success(`Welcome to Nimbus, ${result.user.name}!`);
 
       // Bounce to the joined workspace (fall back to the dashboard, which
-      // refetches the workspace list on mount).
+      // refetches the workspace list on mount). Force a fresh list so the
+      // joined workspace's slug resolves even inside the 60s staleTime window.
       let destination = "/";
       try {
-        const workspaces = await queryClient.fetchQuery({
-          queryKey: workspaceQueryKeys.list,
-          queryFn: fetchWorkspaces,
-        });
+        const workspaces = await refreshWorkspaceList(queryClient);
         const joined = workspaces?.find(
           (workspace) => workspace.id === result.membership.workspaceId,
         );

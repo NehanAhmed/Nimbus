@@ -22,6 +22,7 @@ import { useLogin } from "./queries/use-login";
 import { useRegister } from "./queries/use-register";
 import { useLogout } from "./queries/use-logout";
 import { acceptInvite, type AcceptInviteResult } from "./api/auth-api";
+import { consumeAuthRedirect } from "../../lib/redirect";
 
 export type AuthStatus = "loading" | "authenticated" | "unauthenticated";
 
@@ -125,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutMutation.mutateAsync();
     } finally {
+      consumeAuthRedirect();
       clearSessionCaches();
       queryClient.setQueryData(authQueryKeys.profile, null);
       hasHadSessionRef.current = false;

@@ -16,6 +16,7 @@ import {
 import { Link, Outlet } from "react-router";
 import { RealtimeGuard } from "../../features/realtime/realtime-guard";
 import { NotificationBell } from "../notifications/notification-bell";
+import { ThemeSwitcher } from "../theme/theme-switcher";
 
 export function DashboardLayout() {
   return (
@@ -44,6 +45,7 @@ export function DashboardLayout() {
             </Breadcrumb>
           </div>
           <div className="flex items-center gap-1 px-4">
+            <ThemeSwitcher />
             <NotificationBell />
           </div>
         </header>

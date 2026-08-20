@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
-import { Navigate, useLocation, type Location } from "react-router";
+import { useEffect, type ReactNode } from "react";
+import { Navigate, useLocation } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { useAuth } from "../../features/auth/auth-context";
+import {
+  rememberAuthRedirect,
+  resolveAuthenticatedDestination,
+  restoreLocation,
+} from "../../lib/redirect";
 
 /**
  * Wraps protected pages. While the session is bootstrapping a loader is shown;
@@ -11,6 +16,16 @@ import { useAuth } from "../../features/auth/auth-context";
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const location = useLocation();
+
+  useEffect(() => {
+    if (status === "unauthenticated") {
+      // Persist the full requested URL so the user is returned to their
+      // original deep link (e.g. `/join?inviteId=…&token=…`) after signing in
+      // or registering — even across the register → verify-email hops, where
+      // router `state` would be dropped.
+      rememberAuthRedirect(restoreLocation(location));
+    }
+  }, [status, location]);
 
   if (status === "loading") {
     return <FullScreenLoader />;
@@ -36,8 +51,9 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   }
 
   if (status === "authenticated") {
-    const from = (location.state as { from?: Location } | null)?.from;
-    return <Navigate to={from?.pathname ?? "/"} replace />;
+    // Restore the full requested URL (path + search + hash) so invite links
+    // (`/join?inviteId=…&token=…`) survive a sign-in round-trip.
+    return <Navigate to={resolveAuthenticatedDestination(location)} replace />;
   }
 
   return children;

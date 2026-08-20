@@ -13,9 +13,8 @@ import {
   ShieldAlertIcon,
 } from "lucide-react";
 import { ApiError } from "../../lib/api";
-import { fetchWorkspaces } from "../../features/workspaces/api/workspaces-api";
 import { joinWorkspace } from "../../features/workspaces/api/join-api";
-import { workspaceQueryKeys } from "../../features/workspaces/queries/query-keys";
+import { refreshWorkspaceList } from "../../features/workspaces/queries/refresh-workspaces";
 
 /**
  * `POST /workspace/join` consumer. Reads the invite `inviteId` + `token` from
@@ -56,10 +55,10 @@ export function JoinPage() {
         toast.success("You've joined the workspace.");
         let destination = "/";
         try {
-          const workspaces = await queryClient.fetchQuery({
-            queryKey: workspaceQueryKeys.list,
-            queryFn: fetchWorkspaces,
-          });
+          // Force a fresh list (bypassing the 60s staleTime) so the joined
+          // workspace's slug is resolved and the shared cache the sidebar and
+          // team switcher read reflects the new membership immediately.
+          const workspaces = await refreshWorkspaceList(queryClient);
           const joined = workspaces?.find(
             (workspace) => workspace.id === membership.workspaceId,
           );

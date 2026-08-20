@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { loginSchema } from "@nimbus/types/schemas/auth.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,7 +11,10 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
 import { ApiError } from "../../lib/api";
-import { resolvePostAuthPath } from "../../lib/redirect";
+import {
+  consumeAuthRedirect,
+  resolveAuthenticatedDestination,
+} from "../../lib/redirect";
 
 interface FieldErrors {
   email?: string;
@@ -22,7 +25,6 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,9 +53,11 @@ export function LoginPage() {
     try {
       await login(parsed.data);
       toast.success("Welcome back!");
-      navigate(resolvePostAuthPath(location, searchParams.get("redirect")), {
-        replace: true,
-      });
+      // Resolve the destination before clearing it so the redirect survives
+      // the unverified-email detour below (which must not consume it).
+      const destination = resolveAuthenticatedDestination(location);
+      consumeAuthRedirect();
+      navigate(destination, { replace: true });
     } catch (error) {
       handleLoginError(error);
     } finally {

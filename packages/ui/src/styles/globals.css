@@ -87,6 +87,14 @@
   --sidebar-accent-foreground: oklch(1 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.5679 0.1824 254.27);
+  --primary-active: oklch(0.65 0.18 254);
+  --ink: oklch(1 0 0);
+  --ink-secondary: oklch(0.87 0.01 84.58);
+  --ink-muted: oklch(0.7017 0.0104 72.62);
+  --ink-faint: oklch(0.5 0.01 70);
+  --canvas: oklch(0 0 0);
+  --canvas-soft: oklch(0.3557 0.1386 269.47);
+  --hairline: oklch(1 0 0 / 10%);
 }
 
 @theme inline {

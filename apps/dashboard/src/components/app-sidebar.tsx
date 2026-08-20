@@ -1,13 +1,28 @@
-import type { ComponentProps } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { useLocation } from "react-router";
-import { CalendarDays, FileStack, FolderKanban, Tag, Users, BarChart3 } from "lucide-react";
+import {
+  BarChart3,
+  Home,
+  LayoutGrid,
+  Settings2,
+  Tags,
+  User,
+} from "lucide-react";
 
-import { NavMain, type NavItem } from "./nav-main";
+import {
+  NavMain,
+  type NavGroup,
+  type NavItem,
+} from "./nav-main";
 import { NavUser } from "./nav-user";
 import { TeamSwitcher } from "./team-switcher";
 import { ConnectionStatus } from "../features/realtime/connection-status";
 import { useAuth } from "../features/auth/auth-context";
 import { useActiveWorkspace } from "../features/workspaces/queries/use-active-workspace";
+import {
+  canAccessRole,
+  isWorkspacePathActive,
+} from "./nav-items";
 import {
   Sidebar,
   SidebarContent,
@@ -21,47 +36,95 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
   const { pathname } = useLocation();
   const activeWorkspace = useActiveWorkspace();
 
-  const navMain: NavItem[] = [];
+  const navGroups = useMemo<NavGroup[]>(() => {
+    const generalItems: NavItem[] = [
+      { title: "Home", url: "/", icon: Home, isActive: pathname === "/" },
+      {
+        title: "Profile",
+        url: "/profile",
+        icon: User,
+        isActive: pathname === "/profile",
+      },
+    ];
 
-  if (activeWorkspace) {
+    if (!activeWorkspace) {
+      return [{ title: "General", items: generalItems }];
+    }
+
     const base = `/workspaces/${activeWorkspace.slug}`;
-    navMain.push({
-      title: "Board",
-      url: base,
-      icon: FolderKanban,
-      isActive: pathname === base,
-    });
-    navMain.push({
-      title: "Calendar",
-      url: `${base}/calendar`,
-      icon: CalendarDays,
-      isActive: pathname === `${base}/calendar`,
-    });
-    navMain.push({
-      title: "Labels",
-      url: `${base}/labels`,
-      icon: Tag,
-      isActive: pathname === `${base}/labels`,
-    });
-    navMain.push({
-      title: "Templates",
-      url: `${base}/templates`,
-      icon: FileStack,
-      isActive: pathname === `${base}/templates`,
-    });
-    navMain.push({
-      title: "Analytics",
-      url: `${base}/analytics`,
-      icon: BarChart3,
-      isActive: pathname === `${base}/analytics`,
-    });
-    navMain.push({
-      title: "Members",
-      url: `${base}/members`,
-      icon: Users,
-      isActive: pathname === `${base}/members`,
-    });
-  }
+    const role = activeWorkspace.role;
+    const active = (url: string) =>
+      isWorkspacePathActive(pathname, url, base);
+
+    const workspaceItems: NavItem[] = [
+      {
+        title: "Plan",
+        url: base,
+        icon: LayoutGrid,
+        items: [
+          { title: "Board", url: base, isActive: active(base) },
+          {
+            title: "Calendar",
+            url: `${base}/calendar`,
+            isActive: active(`${base}/calendar`),
+          },
+        ],
+        isActive: active(base) || active(`${base}/calendar`),
+      },
+      {
+        title: "Organize",
+        url: `${base}/labels`,
+        icon: Tags,
+        items: [
+          {
+            title: "Labels",
+            url: `${base}/labels`,
+            isActive: active(`${base}/labels`),
+          },
+          {
+            title: "Templates",
+            url: `${base}/templates`,
+            isActive: active(`${base}/templates`),
+          },
+        ],
+        isActive: active(`${base}/labels`) || active(`${base}/templates`),
+      },
+      {
+        title: "Analytics",
+        url: `${base}/analytics`,
+        icon: BarChart3,
+        isActive: active(`${base}/analytics`),
+      },
+      {
+        title: "Manage",
+        url: `${base}/members`,
+        icon: Settings2,
+        items: [
+          {
+            title: "Members",
+            url: `${base}/members`,
+            isActive: active(`${base}/members`),
+          },
+          ...(canAccessRole(role, "admin")
+            ? [
+                {
+                  title: "Settings",
+                  url: `${base}/settings`,
+                  isActive: active(`${base}/settings`),
+                },
+              ]
+            : []),
+        ],
+        isActive:
+          active(`${base}/members`) || active(`${base}/settings`),
+      },
+    ];
+
+    return [
+      { title: "Workspace", items: workspaceItems },
+      { title: "General", items: generalItems },
+    ];
+  }, [activeWorkspace, pathname]);
 
   return (
     <Sidebar collapsible="icon" {...props}>
@@ -69,7 +132,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
         <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
-        {navMain.length > 0 && <NavMain items={navMain} />}
+        <NavMain groups={navGroups} />
       </SidebarContent>
       {user && (
         <SidebarFooter>
