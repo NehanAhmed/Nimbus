@@ -20,9 +20,10 @@ import {
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
 import { ISSUE_STATUSES } from "@nimbus/types/constants.js";
-import { and, asc, count, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
+  buildIssueFilters,
   getIssueSprintId,
   getWorkspaceIssueByRef,
   isIssueBlocked,
@@ -239,19 +240,10 @@ export const listIssues = async (req: Request, res: Response) => {
   }
 
   const {
-    status,
-    priority,
-    type,
-    assigneeId,
     labelId,
-    search,
-    estimateMin,
-    estimateMax,
     limit,
     offset,
   } = parsed.data;
-  const dueAfter = parsed.data.dueAfter ? new Date(parsed.data.dueAfter) : undefined;
-  const dueBefore = parsed.data.dueBefore ? new Date(parsed.data.dueBefore) : undefined;
   const workspaceId = req.membership!.workspaceId;
 
   if (labelId) {
@@ -262,48 +254,7 @@ export const listIssues = async (req: Request, res: Response) => {
     }
   }
 
-  const filters = [eq(issues.workspaceId, workspaceId)];
-
-  if (status) {
-    filters.push(eq(issues.status, status));
-  }
-  if (priority) {
-    filters.push(eq(issues.priority, priority));
-  }
-  if (type) {
-    filters.push(eq(issues.type, type));
-  }
-  // Inclusive estimate window; unset estimates never match a range. The
-  // notNull guard is implied by `gte`/`lte` on a nullable column, but kept
-  // explicit so the intent (a range implies "estimated") is obvious.
-  if (estimateMin !== undefined) {
-    filters.push(sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} >= ${estimateMin}`);
-  }
-  if (estimateMax !== undefined) {
-    filters.push(sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} <= ${estimateMax}`);
-  }
-  if (assigneeId) {
-    filters.push(eq(issues.assigneeId, assigneeId));
-  }
-  if (labelId) {
-    const labeledIssueIds = db
-      .select({ issueId: issueLabels.issueId })
-      .from(issueLabels)
-      .where(eq(issueLabels.labelId, labelId));
-    filters.push(inArray(issues.id, labeledIssueIds));
-  }
-  if (dueAfter) {
-    filters.push(gte(issues.dueDate, dueAfter));
-  }
-  if (dueBefore) {
-    filters.push(lte(issues.dueDate, dueBefore));
-  }
-  if (search) {
-    const escaped = search.replace(/[\\%_]/g, (m) => `\\${m}`);
-    filters.push(
-      sql`(${issues.searchVector} @@ websearch_to_tsquery('english', ${search}) or (coalesce(${issues.title}, '') || ' ' || coalesce(${issues.description}, '')) ilike ${`%${escaped}%`})`,
-    );
-  }
+  const filters = buildIssueFilters(workspaceId, parsed.data);
 
   const [rows, totals] = await Promise.all([
     db

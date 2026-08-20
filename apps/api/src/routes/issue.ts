@@ -9,6 +9,7 @@ import {
 } from "../controllers/issue.controller.js";
 import { bulkUpdateIssues } from "../controllers/bulk.controller.js";
 import { listIssueActivity } from "../controllers/activity.controller.js";
+import { exportIssues } from "../controllers/export.controller.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { requireWorkspaceRole } from "../middleware/workspace.js";
 import {
@@ -33,8 +34,15 @@ router.get(
   listIssues,
 );
 // MUST be registered before `/:workspaceId/issues/:issueRef` — Express matches
-// in registration order, and `reorder` / `bulk` would otherwise be swallowed
-// by the parameterized route.
+// in registration order, and `reorder` / `bulk` / `export` would otherwise be
+// swallowed by the parameterized route.
+router.get(
+  "/:workspaceId/issues/export/:format",
+  workspaceReadLimiter,
+  authMiddleware,
+  requireWorkspaceRole("member"),
+  exportIssues,
+);
 router.patch(
   "/:workspaceId/issues/reorder",
   workspaceWriteLimiter,

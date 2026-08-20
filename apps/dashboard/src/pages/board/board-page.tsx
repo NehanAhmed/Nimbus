@@ -74,6 +74,7 @@ import { useTemplates } from "../../features/templates/queries/use-templates";
 import { useSprints } from "../../features/sprints/queries/use-sprints";
 import { SprintsManager } from "../../features/sprints/components/sprints-manager";
 import { ViewsMenu } from "../../features/views/components/views-menu";
+import { ExportMenu } from "../../features/issues/components/export-menu";
 import type { ViewFilters } from "../../features/views/api/views-api";
 import { useWorkspace } from "../../features/workspaces/queries/use-workspace";
 import { useWorkspaceMembers } from "../../features/workspaces/queries/use-workspace-members";
@@ -483,6 +484,12 @@ export function WorkspaceBoardPage() {
                 isManager={
                   workspace.role === "admin" || workspace.role === "owner"
                 }
+              />
+            )}
+            {workspace && (
+              <ExportMenu
+                workspaceSlug={workspace.slug}
+                filters={currentControlFilters}
               />
             )}
           </div>

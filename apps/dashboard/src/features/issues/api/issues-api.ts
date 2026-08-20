@@ -10,7 +10,7 @@ import {
   reorderIssuesSchema,
   updateIssueSchema,
 } from "@nimbus/types/schemas/issue.js";
-import { apiFetch } from "../../../lib/api";
+import { apiFetch, ApiError } from "../../../lib/api";
 
 /** A label embedded in an issue's `labels` array. */
 export interface IssueLabel {
@@ -319,4 +319,58 @@ export function bulkUpdateIssues(
       body: JSON.stringify(parsed),
     },
   );
+}
+
+export type ExportFormat = "csv" | "json" | "markdown";
+
+/** Builds a URL query string from filter values (skips empty/undefined). */
+function toQueryString(filters: IssueFilters): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined || value === null || value === "") continue;
+    params.set(key, String(value));
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/**
+ * `GET /workspace/:ref/issues/export/:format` — downloads every issue matching
+ * `filters` in the given format and saves it as a file. Uses `fetch` (not
+ * `apiFetch`) because the response is a raw attachment, not the JSON envelope.
+ */
+export async function exportIssues(
+  workspaceRef: string,
+  format: ExportFormat,
+  filters: IssueFilters = {},
+): Promise<void> {
+  const response = await fetch(
+    `${import.meta.env.VITE_API_URL ?? "/api"}/workspace/${workspaceRef}/issues/export/${format}${toQueryString(filters)}`,
+    { credentials: "include" },
+  );
+
+  if (!response.ok) {
+    let message = `Export failed with status ${response.status}`;
+    try {
+      const body = await response.json();
+      if (typeof body?.message === "string") message = body.message;
+    } catch {
+      // Non-JSON body — keep the status message.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const filename =
+    disposition.match(/filename="?([^";]+)"?/)?.[1] ??
+    `nimbus-issues.${format}`;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }

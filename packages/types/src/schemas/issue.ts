@@ -102,6 +102,7 @@ export const issueQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
+export type IssueQuery = z.infer<typeof issueQuerySchema>;
 
 export const reorderIssuesSchema = z.object({
   status: z.enum(ISSUE_STATUSES),

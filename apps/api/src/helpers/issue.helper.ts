@@ -1,8 +1,9 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { type AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "../db/index.js";
-import { issues, issueLinks, sprintIssues, workspaceCounters } from "../db/schema.js";
+import { issueLabels, issues, issueLinks, sprintIssues, workspaceCounters } from "../db/schema.js";
 import { parseIssueRef } from "./params.js";
+import type { IssueQuery } from "@nimbus/types/schemas/issue.js";
 import type { IssueStatus } from "@nimbus/types/constants.js";
 
 /**
@@ -133,4 +134,80 @@ export const listIssuesSprintIds = async (
   for (const id of issueIds) map.set(id, null);
   for (const row of rows) map.set(row.issueId, row.sprintId);
   return map;
+};
+
+/** The parsed shape of `issueQuerySchema` minus pagination, shared by list and export. */
+export type IssueQueryFilters = Omit<IssueQuery, "limit" | "offset">;
+
+/**
+ * Builds the Drizzle WHERE clauses for a workspace issue query. Shared by
+ * `listIssues` and the export endpoint so both honour exactly the same filter
+ * semantics (status/priority/type/assignee/label/search/due window/estimate
+ * window). The workspace scope is always the first predicate.
+ */
+export const buildIssueFilters = (
+  workspaceId: string,
+  parsed: IssueQueryFilters,
+): SQL[] => {
+  const filters: SQL[] = [eq(issues.workspaceId, workspaceId)];
+
+  const {
+    status,
+    priority,
+    type,
+    assigneeId,
+    labelId,
+    search,
+    estimateMin,
+    estimateMax,
+  } = parsed;
+  const dueAfter = parsed.dueAfter ? new Date(parsed.dueAfter) : undefined;
+  const dueBefore = parsed.dueBefore ? new Date(parsed.dueBefore) : undefined;
+
+  if (status) {
+    filters.push(eq(issues.status, status));
+  }
+  if (priority) {
+    filters.push(eq(issues.priority, priority));
+  }
+  if (type) {
+    filters.push(eq(issues.type, type));
+  }
+  // Inclusive estimate window; unset estimates never match a range. The
+  // notNull guard is implied by `gte`/`lte` on a nullable column, but kept
+  // explicit so the intent (a range implies "estimated") is obvious.
+  if (estimateMin !== undefined) {
+    filters.push(
+      sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} >= ${estimateMin}`,
+    );
+  }
+  if (estimateMax !== undefined) {
+    filters.push(
+      sql`${issues.estimate} IS NOT NULL AND ${issues.estimate} <= ${estimateMax}`,
+    );
+  }
+  if (assigneeId) {
+    filters.push(eq(issues.assigneeId, assigneeId));
+  }
+  if (labelId) {
+    const labeledIssueIds = db
+      .select({ issueId: issueLabels.issueId })
+      .from(issueLabels)
+      .where(eq(issueLabels.labelId, labelId));
+    filters.push(inArray(issues.id, labeledIssueIds));
+  }
+  if (dueAfter) {
+    filters.push(gte(issues.dueDate, dueAfter));
+  }
+  if (dueBefore) {
+    filters.push(lte(issues.dueDate, dueBefore));
+  }
+  if (search) {
+    const escaped = search.replace(/[\\%_]/g, (m) => `\\${m}`);
+    filters.push(
+      sql`(${issues.searchVector} @@ websearch_to_tsquery('english', ${search}) or (coalesce(${issues.title}, '') || ' ' || coalesce(${issues.description}, '')) ilike ${`%${escaped}%`})`,
+    );
+  }
+
+  return filters;
 };
