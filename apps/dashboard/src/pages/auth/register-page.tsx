@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import { useState, type FormEvent, useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { toast } from "sonner";
 import { registerSchema } from "@nimbus/types/schemas/auth.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -12,6 +12,10 @@ import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
 import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
 import { ApiError } from "../../lib/api";
+import {
+  readInviteContext,
+  rememberInviteContext,
+} from "../../lib/redirect";
 
 interface FieldErrors {
   name?: string;
@@ -22,6 +26,30 @@ interface FieldErrors {
 
 export function RegisterPage() {
   const { register } = useAuth();
+  const location = useLocation();
+
+  // Persist invite context from state.from (set by RequireAuth) so it survives
+  // the register → verify-email → login chain.
+  useEffect(() => {
+    const from = (location.state as { from?: { search?: string } } | null)?.from;
+    if (from?.search) {
+      const params = new URLSearchParams(from.search);
+      const inviteId = params.get("inviteId");
+      const token = params.get("token");
+      if (inviteId && token) {
+        rememberInviteContext(inviteId, token);
+      }
+    }
+    // Also check if invite context is already stored (e.g., from a direct visit)
+    if (!readInviteContext()) {
+      const params = new URLSearchParams(location.search);
+      const inviteId = params.get("inviteId");
+      const token = params.get("token");
+      if (inviteId && token) {
+        rememberInviteContext(inviteId, token);
+      }
+    }
+  }, [location.state, location.search]);
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -116,7 +144,7 @@ export function RegisterPage() {
         <>
           Already have an account?{" "}
           <Link
-            to="/auth/login"
+            to={buildLoginUrlWithInviteContext()}
             className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Sign in
@@ -251,6 +279,13 @@ export function RegisterPage() {
       )}
     </AuthLayout>
   );
+}
+
+function buildLoginUrlWithInviteContext(): string {
+  const ctx = readInviteContext();
+  if (!ctx) return "/auth/login";
+  const joinUrl = `/join?inviteId=${encodeURIComponent(ctx.inviteId)}&token=${encodeURIComponent(ctx.token)}`;
+  return `/auth/login?redirect=${encodeURIComponent(joinUrl)}`;
 }
 
 function VerifiedEmailPanel({ email }: { email: string }) {

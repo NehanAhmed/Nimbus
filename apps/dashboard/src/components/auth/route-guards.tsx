@@ -1,10 +1,10 @@
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { useAuth } from "../../features/auth/auth-context";
 import {
   rememberAuthRedirect,
-  resolveAuthenticatedDestination,
+  rememberInviteContext,
   restoreLocation,
 } from "../../lib/redirect";
 
@@ -17,15 +17,20 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const location = useLocation();
 
-  useEffect(() => {
-    if (status === "unauthenticated") {
-      // Persist the full requested URL so the user is returned to their
-      // original deep link (e.g. `/join?inviteId=…&token=…`) after signing in
-      // or registering — even across the register → verify-email hops, where
-      // router `state` would be dropped.
-      rememberAuthRedirect(restoreLocation(location));
+  // Persist the full requested URL + invite context synchronously during render
+  // so it survives the auth chain (login → register → verify-email → login).
+  // Doing this at render time (not in an effect) guarantees it runs before the
+  // redirect, even under StrictMode double-mount.
+  if (status === "unauthenticated") {
+    rememberAuthRedirect(restoreLocation(location));
+    // Also persist invite context if this is a /join link
+    const params = new URLSearchParams(location.search);
+    const inviteId = params.get("inviteId");
+    const token = params.get("token");
+    if (inviteId && token) {
+      rememberInviteContext(inviteId, token);
     }
-  }, [status, location]);
+  }
 
   if (status === "loading") {
     return <FullScreenLoader />;
@@ -39,23 +44,20 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 /**
- * Wraps auth-only pages. Signed-in visitors are bounced back to where they
- * came from (or the dashboard).
+ * Wraps auth-only pages. Signed-in visitors see the page (no auto-navigate).
+ * LoginPage handles post-auth navigation to avoid races with the auth state flip.
  */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const { status } = useAuth();
-  const location = useLocation();
 
   if (status === "loading") {
     return <FullScreenLoader />;
   }
 
-  if (status === "authenticated") {
-    // Restore the full requested URL (path + search + hash) so invite links
-    // (`/join?inviteId=…&token=…`) survive a sign-in round-trip.
-    return <Navigate to={resolveAuthenticatedDestination(location)} replace />;
-  }
-
+  // When authenticated, just render the page. LoginPage.handleSubmit will
+  // navigate to the correct destination after successful auth, using the
+  // stored redirect/invite context. This avoids a race where PublicOnly's
+  // Navigate fires before LoginPage's handleSubmit resolves the destination.
   return children;
 }
 

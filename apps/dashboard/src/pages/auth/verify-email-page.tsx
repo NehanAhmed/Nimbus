@@ -23,6 +23,10 @@ import { AuthLayout } from "../../components/auth/auth-layout";
 import { verifyEmail } from "../../features/auth/api/auth-api";
 import { useResendVerification } from "../../features/auth/queries/use-resend-verification";
 import { ApiError } from "../../lib/api";
+import {
+  readInviteContext,
+  rememberInviteContext,
+} from "../../lib/redirect";
 
 /**
  * `POST /auth/verify-email` consumer. Reads the one-time `token` from the email
@@ -41,6 +45,22 @@ export function VerifyEmailPage() {
   const [status, setStatus] = useState<VerifyStatus>("idle");
   const [showResend, setShowResend] = useState(false);
   const prefilledEmail = searchParams.get("email") ?? "";
+
+  // If a redirect URL was passed (e.g., from login page after unverified email),
+  // extract invite context and persist it so the join can proceed after sign-in.
+  const redirect = searchParams.get("redirect");
+  if (redirect) {
+    try {
+      const url = new URL(redirect, window.location.origin);
+      const inviteId = url.searchParams.get("inviteId");
+      const token = url.searchParams.get("token");
+      if (inviteId && token) {
+        rememberInviteContext(inviteId, token);
+      }
+    } catch {
+      // Invalid redirect URL; ignore
+    }
+  }
 
   const parsed = verifyEmailSchema.safeParse({
     token: searchParams.get("token"),
@@ -86,9 +106,9 @@ export function VerifyEmailPage() {
         <p className="text-sm text-muted-foreground">
           Your account is ready. Sign in to continue.
         </p>
-        <Button asChild variant="pill" size="lg" className="mt-2">
-          <Link to="/auth/login">Sign in</Link>
-        </Button>
+<Button asChild variant="pill" size="lg" className="mt-2">
+        <Link to={buildLoginUrlWithInviteContext()}>Sign in</Link>
+      </Button>
       </div>
     );
   } else {
@@ -120,7 +140,7 @@ export function VerifyEmailPage() {
         <>
           Already verified?{" "}
           <Link
-            to="/auth/login"
+            to={buildLoginUrlWithInviteContext()}
             className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Sign in
@@ -234,4 +254,11 @@ function ResendVerificationForm({
       </Button>
     </form>
   );
+}
+
+function buildLoginUrlWithInviteContext(): string {
+  const ctx = readInviteContext();
+  if (!ctx) return "/auth/login";
+  const joinUrl = `/join?inviteId=${encodeURIComponent(ctx.inviteId)}&token=${encodeURIComponent(ctx.token)}`;
+  return `/auth/login?redirect=${encodeURIComponent(joinUrl)}`;
 }

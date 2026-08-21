@@ -12,7 +12,9 @@ import { AuthLayout } from "../../components/auth/auth-layout";
 import { useAuth } from "../../features/auth/auth-context";
 import { ApiError } from "../../lib/api";
 import {
+  buildJoinUrlFromContext,
   consumeAuthRedirect,
+  consumeInviteContext,
   resolveAuthenticatedDestination,
 } from "../../lib/redirect";
 
@@ -53,10 +55,11 @@ export function LoginPage() {
     try {
       await login(parsed.data);
       toast.success("Welcome back!");
-      // Resolve the destination before clearing it so the redirect survives
-      // the unverified-email detour below (which must not consume it).
-      const destination = resolveAuthenticatedDestination(location);
+      // Priority: invite context → stored auth redirect → default
+      const joinUrl = buildJoinUrlFromContext();
+      const destination = joinUrl ?? resolveAuthenticatedDestination(location);
       consumeAuthRedirect();
+      consumeInviteContext();
       navigate(destination, { replace: true });
     } catch (error) {
       handleLoginError(error);
@@ -74,7 +77,12 @@ export function LoginPage() {
           ? (error.details as { code?: unknown }).code
           : undefined;
       if (error.status === 403 && code === "EMAIL_NOT_VERIFIED") {
-        navigate(`/auth/verify-email?email=${encodeURIComponent(email)}`);
+        // Preserve invite context for the verify-email page
+        const joinUrl = buildJoinUrlFromContext();
+        const verifyUrl = joinUrl
+          ? `/auth/verify-email?email=${encodeURIComponent(email)}&redirect=${encodeURIComponent(joinUrl)}`
+          : `/auth/verify-email?email=${encodeURIComponent(email)}`;
+        navigate(verifyUrl);
         return;
       }
       if (error.status === 401) {

@@ -30,6 +30,12 @@ export function restoreLocation(
 }
 
 const AUTH_REDIRECT_KEY = "nimbus:auth-redirect";
+const INVITE_CONTEXT_KEY = "nimbus:invite-context";
+
+interface InviteContext {
+  inviteId: string;
+  token: string;
+}
 
 /**
  * Persists an intended post-auth destination (e.g. a `/join?inviteId=…` link)
@@ -71,6 +77,37 @@ export function consumeAuthRedirect(): string | null {
   return value;
 }
 
+/** Persists invite context (inviteId + token) so the join can be retried after
+ * the full auth chain completes. Survives register → verify-email → login. */
+export function rememberInviteContext(inviteId: string, token: string): void {
+  try {
+    localStorage.setItem(INVITE_CONTEXT_KEY, JSON.stringify({ inviteId, token }));
+  } catch {
+    // Storage unavailable — fallback to URL params
+  }
+}
+
+/** Reads the persisted invite context without clearing it. */
+export function readInviteContext(): InviteContext | null {
+  try {
+    const value = localStorage.getItem(INVITE_CONTEXT_KEY);
+    return value ? JSON.parse(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads and clears the persisted invite context. */
+export function consumeInviteContext(): InviteContext | null {
+  const value = readInviteContext();
+  try {
+    localStorage.removeItem(INVITE_CONTEXT_KEY);
+  } catch {
+    // no-op
+  }
+  return value;
+}
+
 /**
  * Resolves where to send an authenticated user. Prefers the full location
  * recorded by `RequireAuth` (`state.from`), then the sanitized `?redirect=`
@@ -87,4 +124,11 @@ export function resolveAuthenticatedDestination(location: Location): string {
   }
   const redirect = new URLSearchParams(location.search).get("redirect");
   return safeRedirect(redirect) ?? readAuthRedirect() ?? "/";
+}
+
+/** Builds the join URL from stored invite context (for post-auth redirect). */
+export function buildJoinUrlFromContext(): string | null {
+  const ctx = readInviteContext();
+  if (!ctx) return null;
+  return `/join?inviteId=${encodeURIComponent(ctx.inviteId)}&token=${encodeURIComponent(ctx.token)}`;
 }
